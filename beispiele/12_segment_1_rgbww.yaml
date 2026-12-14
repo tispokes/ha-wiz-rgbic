@@ -1,0 +1,8 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Home Assistant channel order: red, green, blue, cold white, warm white (0 to 255 each).
+action: light.turn_on
+target:
+  entity_id: light.wiz_rgbic_abc123_segment_1
+data:
+  rgbww_color: [255, 96, 0, 20, 120]
+  brightness_pct: 60

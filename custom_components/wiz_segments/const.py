@@ -25,7 +25,7 @@ class Control:
     minimum: float
     maximum: float
     step: float
-    unit: str
+    unit: str | None
     icon: str
 
 
@@ -36,9 +36,18 @@ CONTROLS = {
 }
 
 CONF_APPEARANCE = "appearance"
-FIRST_MODES = ("white", "rgb", "gradient")
+FIRST_MODES = ("white", "rgb", "gradient", "rgbww")
+# The physical order of WiZ indices 4 and 5 is unconfirmed and can be reversed.
+WHITE_ORDERS = ("warm_cold", "cold_warm")
+# These are slider endpoints, not measured LED color temperatures.
+MIN_KELVIN = 2200
+MAX_KELVIN = 6500
 DIMMERS = {
     "first_brightness": Control(100, 0, 100, 1, "%", "mdi:numeric-1-circle-outline"),
     "rest_brightness": Control(100, 0, 100, 1, "%", "mdi:string-lights"),
     "master_brightness": Control(100, 1, 100, 1, "%", "mdi:brightness-6"),
+}
+WHITE_CHANNELS = {
+    "warm_white": Control(FIXED_WHITE[4], 0, 255, 1, None, "mdi:weather-sunset"),
+    "cold_white": Control(FIXED_WHITE[5], 0, 255, 1, None, "mdi:snowflake"),
 }

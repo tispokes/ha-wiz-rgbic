@@ -1,0 +1,8 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Standard light action: set only segment 1 to orange at 60% brightness.
+action: light.turn_on
+target:
+  entity_id: light.wiz_rgbic_abc123_segment_1
+data:
+  rgb_color: [255, 96, 0]
+  brightness_pct: 60

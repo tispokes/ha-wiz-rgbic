@@ -70,7 +70,7 @@ def make_frame(
         params["sceneId"] = SLOT
         params["mac"] = mac
         # The RGB API leaves out only the two white channels.
-        if appearance.first_mode == "white":
+        if appearance.first_mode in ("white", "rgbww"):
             step = params["elm"]["steps"][0]
             step[4], step[5] = appearance.whites
         if not activate:
@@ -103,7 +103,8 @@ def validate_write(
     elm = params["elm"]
     if (
         not isinstance(elm, dict) or set(elm) != {"modifier", "support", "steps"}
-        or elm["modifier"] != 100 or elm["support"] != 17
+        or type(elm["modifier"]) is not int or elm["modifier"] != 100
+        or type(elm["support"]) is not int or elm["support"] != 17
         or not isinstance(elm["steps"], list) or len(elm["steps"]) != check_count(count)
     ):
         raise FrameError("Ungültiges elm-Format oder falsche Anzahl Schritte.")

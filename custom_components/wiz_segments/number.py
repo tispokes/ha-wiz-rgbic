@@ -7,19 +7,20 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .connection import DeviceError
-from .const import CONTROLS, DIMMERS
+from .const import CONTROLS, DIMMERS, WHITE_CHANNELS
 from .controller import Controller
 from .device import device_info
 
 PARALLEL_UPDATES = 0
+NUMBERS = CONTROLS | DIMMERS | WHITE_CHANNELS
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities([GradientControl(entry.runtime_data, key) for key in (*CONTROLS, *DIMMERS)])
+    async_add_entities([GradientControl(entry.runtime_data, key) for key in NUMBERS])
 
 
 class GradientControl(RestoreNumber):
-    """Expose a value that can be changed by a slider or start_gradient."""
+    """Control animation, brightness, and the first segment's white channels."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -28,7 +29,7 @@ class GradientControl(RestoreNumber):
     def __init__(self, controller: Controller, key: str) -> None:
         self._controller = controller
         self._key = key
-        spec = (CONTROLS | DIMMERS)[key]
+        spec = NUMBERS[key]
         self._attr_unique_id = f"{controller.link.mac}_{key}"
         self._attr_translation_key = key
         self._attr_device_info = device_info(controller)
@@ -40,13 +41,13 @@ class GradientControl(RestoreNumber):
         self._attr_native_value = self._read()
 
     def _read(self) -> float:
-        if self._key in DIMMERS:
+        if self._key not in CONTROLS:
             return getattr(self._controller.appearance, self._key)
         return self._controller.values[self._key]
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        # Brightness is stored in entry options. Do not overwrite newer settings
+        # Brightness and white channels come from entry options. Do not overwrite them
         # with stale values from RestoreNumber.
         last = await self.async_get_last_number_data() if self._key in CONTROLS else None
         if last is not None and last.native_value is not None:
@@ -66,7 +67,9 @@ class GradientControl(RestoreNumber):
 
     async def async_set_native_value(self, value: float) -> None:
         try:
-            if self._key in DIMMERS:
+            if self._key in WHITE_CHANNELS:
+                await self._controller.set_white_channel(self._key, value)
+            elif self._key in DIMMERS:
                 await self._controller.set_appearance(**{self._key: value})
             else:
                 self._controller.change(**{self._key: value})

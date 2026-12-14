@@ -1,19 +1,25 @@
-# WiZ Fairy Lights – 8-Segment Shifting Color Loop · Version 1.1.0
+# WiZ Fairy Lights – 8-Segment Shifting Color Loop · Version 1.2.0
 
 > **Beispielwerte:** `abc123` und `ABC123` sind fiktive Kennungen. Ersetze alle Entitäts-IDs durch die deiner eigenen Installation. Zur [Installation per Repository-Link](README.md).
 
-Eine eigenständige Custom-Integration für Home Assistant. Die WiZ Fairy Lights bekommen eine zusätzliche Lichtentität mit Colorloop, eine Moduswahl für Segment 1 und sechs Regler. Die offizielle WiZ-Integration bleibt installiert und unverändert.
+**Segment 1 ist ein eigenes Licht.** Tippe im Dashboard auf **Segment 1**, um den normalen Lichtdialog mit Farbkreis zu öffnen. Die mitgelieferte Kachel zeigt die Helligkeit und den Farbtemperaturregler direkt an. Darunter kannst du Warmweiß und Kaltweiß einzeln einstellen. Währenddessen läuft der Verlauf auf den Segmenten 2 bis 8 weiter.
 
-**Vor dem Start:** Die Einrichtung liest nur den Lampenstatus. Erst der Start des Verlaufs oder das Setzen statischer Farben **überschreibt den Inhalt von Slot 256**. Es gibt keine Auswahl für andere Slots. Wenn du die bisherige Belegung brauchst, notiere sie vorher. Die Segmentfarben lassen sich nicht verlässlich aus der Lampe zurücklesen.
+| Was willst du steuern? | Ziel auf dem Gerät WiZ RGBIC ABC123 | Beispiel-ID |
+|---|---|---|
+| Farbe, Weiß, Helligkeit oder Ein/Aus nur für Segment 1 | **Segment 1** | `light.wiz_rgbic_abc123_segment_1` |
+| Verlauf, Standbild, Gesamtdimmer oder die ganze Kette | **Hauptlicht** | `light.wiz_rgbic_abc123` |
+| Bisherige WiZ-Funktionen außerhalb dieser Integration | Offizielles WiZ-Licht | `light.wiz_rgbw_tunable_abc123` |
 
-## Update von Version 1.0.0
+Wähle bei den normalen Lichtaktionen die jeweilige **Entität**, nicht pauschal das Gerät oder den Raum. Das Gerät enthält jetzt zwei Lichter. Die vier Aktionen `wiz_segments.*` richten sich nur an das Hauptlicht.
 
-1. Halte den Verlauf an und sichere deinen HA-Konfigurationsordner. Den bisherigen Integrationseintrag **nicht löschen**.
-2. Entpacke die neue Version. Kopiere `custom_components/wiz_segments` aus dem entpackten Quellcode-Archiv über `/config/custom_components/wiz_segments/`. Überschreibe die vorhandenen Dateien und übernimm die neuen Dateien, insbesondere `appearance.py` und `select.py`. Falls du zusätzliche Bibliotheksprofile installiert hast, behalte ihre Unterordner in `_vendor`.
-3. Starte Home Assistant vollständig neu. Die bestehende IP, Segmentzahl und Bibliotheksauswahl bleiben erhalten. Alte Einträge beginnen mit dem voreingestellten Weiß (255 und 10) sowie 100 % auf allen drei Helligkeitsreglern. Es wird kein Verlauf automatisch gestartet.
-4. **Einstellungen → Geräte & Dienste → WiZ Fairy Lights – 8-Segment Shifting Color Loop → Konfigurieren**: Hier findest du die Moduswahl, den RGB-Farbwähler, die drei Helligkeiten und beide Weißkanäle. Auf der Geräteseite stehen Modus und Helligkeiten auch als eigene Entitäten bereit. Die vorhandene Lichtentität hat jetzt einen Gesamtdimmer.
+**Ausschließlich Slot 256.** Die Einrichtung und ein HA-Neustart lesen nur den Zustand. Start, Standbild und bewusstes Einschalten von Segment 1 aus dem ausgeschalteten Zustand schreiben ein vollständiges Bild in diesen Slot. Eine frühere Belegung kann dabei verloren gehen. Die Einzelfarben lassen sich nicht verlässlich auslesen. Die offizielle Integration und ihre Bibliothek bleiben unverändert.
 
-Du kannst direkt zu Abschnitt 3 springen. Bei einer Neuinstallation folge Abschnitt 1.
+## Update von 1.0.0 oder 1.1.0
+
+1. Sichere die HA-Konfiguration. Halte den Verlauf an. Beende konkurrierende Sender, falls vorhanden. **Den bestehenden Integrationseintrag nicht löschen.**
+2. Entpacke die ZIP-Datei und kopiere den kompletten Ordner `custom_components/wiz_segments` über `/config/custom_components/wiz_segments/`. Überschreibe die bisherigen Dateien, einschließlich `translations`. Behalte eventuelle eigene Profilordner in `_vendor`.
+3. Starte Home Assistant **vollständig** neu. IP, Segmentzahl, Profil und bereits gespeicherte Farb- und Helligkeitswerte bleiben erhalten. Einträge ohne solche Werte beginnen mit den Weißkanälen 255 und 10 sowie 100 % Helligkeit. Kein automatischer Animationsstart.
+4. Öffne **Einstellungen → Geräte & Dienste → WiZ Fairy Lights – 8-Segment Shifting Color Loop → WiZ RGBIC ABC123**. Prüfe die neuen Entitäten. Ersetze bei Bedarf die alte Dashboard-Karte durch `beispiele/05_dashboard.yaml`. Weiter mit [Abschnitt 2](#2-dashboard-einrichten).
 
 ## 1. Manuell installieren
 
@@ -55,41 +61,65 @@ Zielplattform: Home Assistant Core ab 2025.11. Dieser Abschnitt beschreibt die m
 
 7. Bestätige die Einrichtung. Der Eintrag heißt beispielsweise **WiZ RGBIC ABC123**. Die MAC-Adresse wird lokal gelesen, nicht aus einem Beispiel übernommen. Die Lampen-IP lässt sich später im Menü des Eintrags über **Neu konfigurieren** ändern. Dabei muss dieselbe MAC-Adresse antworten.
 
-## 2. Erster Test
+## 2. Dashboard einrichten
 
-Verwende für die folgenden Aktionen das **neue** Licht. Beispiel-ID: `light.wiz_rgbic_abc123`. Prüfe die tatsächliche Entitäts-ID auf der Geräteseite, denn HA kann einen anderen Namen oder eine Nummer vergeben. `light.wiz_rgbw_tunable_abc123` gehört zur bisherigen WiZ-Integration und ist **nicht** das Ziel der Segmentaktionen.
+**Ohne YAML:** Füge dem Dashboard eine Kachel für das Licht **Segment 1** hinzu. Wähle als Funktionen **Helligkeit** und **Farbtemperatur**. Füge bei Bedarf eine Entitätenkarte mit **Segment 1 Warmweiß** und **Segment 1 Kaltweiß** hinzu. Die beiden Regler findest du auch direkt auf der Geräteseite. Zum Starten des Verlaufs dient das Hauptlicht mit dem Effekt `colorloop`.
 
-Unter **Entwicklerwerkzeuge → Aktionen** kannst du das neue Licht auswählen oder diesen Aufruf im YAML-Modus einfügen und ausführen:
+**Mit der fertigen Karte:**
+
+1. Öffne `beispiele/05_dashboard.yaml` aus dem entpackten Quellcode-Archiv in einem Texteditor. Die Datei ist eine einzelne Karte, kein gesamtes Dashboard und kein Teil der `configuration.yaml`.
+2. Vergleiche die Licht-, Zahlen- und Auswahl-IDs mit deiner Geräteseite. Ersetze abweichende IDs **überall** in der Karte. Namen können je nach Sprache, HA-Version und vorhandenen Entitäten abweichen. Die Vorlage verwendet bei den neuen Zahlen die Endungen `_segment_1_warm_white` und `_segment_1_cold_white`.
+3. Im Dashboard: **Bearbeiten → Karte hinzufügen → Manuell**. Füge den kompletten Inhalt ein und speichere. Keine Zusatzkarten erforderlich.
+4. Tippe auf **Start**. Tippe danach auf den **Namen Segment 1** oder auf **Farbkreis**. Wähle im normalen Lichtdialog das Farbsymbol. Das **Lampensymbol** auf der Kachel schaltet dagegen nur Segment 1 ein oder aus. Der Farbkreis gehört zum Lichtdialog und steht nicht dauerhaft offen.
+
+| Bedienelement | Ergebnis |
+|---|---|
+| Helligkeit auf der Kachel | Nur Segment 1. Synchron mit der Zahl **Helligkeit Segment 1**. |
+| Farbtemperatur auf der Kachel | Wechselt zu reinem Weiß und mischt beide Weißkanäle ohne RGB. |
+| Warmweiß und Kaltweiß | Stellt die aktiven Kanalanteile von 0 bis 255 einzeln ein. Nach einer RGB-Auswahl mischst du damit Weiß zur Farbe. |
+| **Mein Weiß** | Wählt reines Weiß mit den voreingestellten Rohwerten 255 und 10. Verändert weder die Helligkeit noch die Farben der anderen Segmente. |
+| **Mitlaufen** | Nimmt Segment 1 in den bestehenden Verlauf auf. Startet selbst keine Bewegung. |
+| **Start** / **Anhalten** / **Kette aus** | Startet den Verlauf, friert das Bild ein oder schaltet die gesamte Kette aus. |
+
+### Wenn die Kette schon an oder ganz aus ist
+
+- **Laufender Verlauf:** Die nächste reguläre Ausgabe übernimmt die Änderung. Die Segmente 2 bis 8 springen nicht zur Startfarbe zurück.
+- **Eigenes Standbild oder Pause:** Neu gezeichnet wird das letzte lokal bestätigte Grundbild mit der neuen Einstellung. Die Bewegung bleibt aus.
+- **Kette aus:** Bewusstes Einschalten des Lichts **Segment 1** aktiviert nur den ersten Abschnitt. HA sendet für alle übrigen Abschnitte Schwarz mit 0 % Helligkeit. Ihr gespeicherter Helligkeitswert bleibt für den nächsten Start erhalten. Im Modus **Im Verlauf** steht das erste Segment im Einzelbetrieb auf der Startfarbe Rot. Auch die nativen Lichtregler verwenden `light.turn_on` und können so das erste Segment einschalten.
+- **Nur Segment 1 aus:** Sein Helligkeitswert wird 0 %. Der letzte positive Wert wird je Lampe gespeichert und beim Einschalten wiederhergestellt. Das Hauptlicht bleibt an, auch wenn im Einzelbetrieb nun alles dunkel aussieht. Zum Ausschalten der gesamten Kette nutze **Kette aus**.
+- **Kette an, Bild unbekannt:** Nach einem Neustart oder einem erkannten externen Szenenwechsel kann **Segment 1** den Status *Unbekannt* haben. Die Integration ersetzt dann keine fremden Farben durch geratene Werte. Wähle bewusst **Start** oder sende ein eigenes Standbild. Erst dann kann Segment 1 unabhängig geändert werden. Hat sich die Kette seit der letzten Anzeige ausgeschaltet, wird ein veralteter Farbbefehl nicht zum Einschaltbefehl.
+- **Nur vorbereiten:** Die separaten Zahlenregler, die Moduswahl, der Optionsdialog und `wiz_segments.set_appearance` schalten die Kette nie ein. Ohne eigenes Bild speichern sie nur die Auswahl. Beim Wert 0 % bleibt Segment 1 dunkel, bis du es einschaltest oder den Gruppenwert erhöhst.
+
+## 3. Farben und Helligkeit
+
+### Warmweiß und Kaltweiß zuordnen
+
+**Voreingestellt sind die WiZ-Rohwerte 255 an Index 4 und 10 an Index 5.** Nicht gesichert ist, welches LED-Weiß an welchem Index liegt. Die Integration nimmt zunächst **Index 4 warm / Index 5 kalt** an. Wirkt die Farbtemperatur umgekehrt, wähle unter **Einstellungen → Geräte & Dienste → WiZ Fairy Lights – 8-Segment Shifting Color Loop → Konfigurieren → Zuordnung der Weißkanäle** die andere Reihenfolge. Speichere und stelle die gewünschte Temperatur erneut ein. Der Tausch selbst ändert weder das gesendete Farbpaar noch die Kalibrierung.
+
+Die Skala von **2.200 bis 6.500 K** ist eine **Näherung**, keine Messung an deiner Kette. Am warmen Ende wird nur Warmweiß, am kalten nur Kaltweiß angesteuert. Dazwischen mischt die Integration die Kanäle linear mit einer Gesamtsumme von 255. Die beiden Einzelregler dürfen dagegen unabhängig voneinander jeweils bis 255 reichen. Die Kelvin-Anzeige im Weißmodus ergibt sich dann aus dem Verhältnis. Sind beide Anteile null, gibt es keine sinnvolle Temperatur. Ein schwarzer Farbwert kann trotz positiver Helligkeit dunkel aussehen.
+
+### Vier Modi für Segment 1
+
+| Modus | `first_mode` | Funktionsweise |
+|---|---|---|
+| Weiß (Warm/Kalt) | `white` | Nur die beiden gespeicherten Weißwerte. Dein ursprüngliches Weiß erhältst du jederzeit mit **Mein Weiß**. |
+| Eigene Farbe | `rgb` | Der Farbkreis setzt RGB. Die aktiven Weißregler stehen auf null. Die zuletzt gespeicherten Weißwerte bleiben bis zu einer neuen Mischung erhalten. |
+| RGB + Weiß | `rgbww` | RGB und beide Weißanteile zugleich. Wähle erst die gewünschte Farbe, ziehe dann einen oder beide Weißregler hoch. Wählst du diesen Modus direkt, werden gespeicherte RGB- und Weißwerte kombiniert. |
+| Im Verlauf | `gradient` | Alle Abschnitte folgen dem Verlauf bzw. der statischen Liste. Eine neue feste Farbe löst nur Segment 1 heraus. Ein Weißregler wechselt von hier zu reinem Weiß. |
+
+Die nativen Lichtaktionen funktionieren auch in Automationen. Dieses Beispiel aus `beispiele/12_segment_1_rgbww.yaml` setzt Segment 1 auf Orange mit beiden Weißanteilen. Die [HA-Lichtplattform](https://contributors.home-assistant.io/core/entities/light/) erwartet bei `rgbww_color` **Rot, Grün, Blau, Kaltweiß, Warmweiß**. Diese Reihenfolge ist in HA immer gleich, unabhängig von der WiZ-Zuordnung.
 
 ```yaml
-action: wiz_segments.start_gradient
+# Home Assistant channel order: red, green, blue, cold white, warm white (0 to 255 each).
+action: light.turn_on
 target:
-  entity_id: light.wiz_rgbic_abc123
+  entity_id: light.wiz_rgbic_abc123_segment_1
 data:
-  speed: 10
-  spacing: 15
-  interval: 0.5
+  rgbww_color: [255, 96, 0, 20, 120]
+  brightness_pct: 60
 ```
 
-- **Erwartet mit den Standardwerten:** Segment 1 bleibt im kalibrierten Weiß. Rot beginnt bei Segment 2, wandert zum höheren Segmentindex und erreicht bei den Vorgaben nach etwa 4,5 Sekunden Segment 8. Ein voller Farbumlauf dauert bei ungestörter Kommunikation etwa 18 Sekunden.
-- **Anhalten:** Führe `wiz_segments.stop_gradient` mit dem neuen Licht als Ziel aus. Die Bewegung endet, ohne dass die Lampe ausgeschaltet oder eine andere Szene gesetzt wird.
-- **Ausschalten:** Führe `light.turn_off` mit dem neuen Licht als Ziel aus. Das beendet zuerst die Schleife und schaltet dann die Lampe aus.
-
-Im Ordner `beispiele` sind die Dateien 01 bis 04 und 06 bis 09 einzelne Aufrufe für die Entwicklerwerkzeuge. `05_dashboard.yaml` ist eine optionale manuelle Dashboard-Karte. Passe alle Entitäts-IDs an. Die tatsächlichen Namen können je nach Sprache, HA-Version und bereits vorhandenen Entitäten abweichen.
-
-## 3. Segment 1 und Helligkeit einstellen
-
-### Was soll vorne leuchten?
-
-Auf der Geräteseite kannst du **Segment 1** jederzeit umstellen. Es gibt drei Modi:
-
-| Anzeige | `first_mode` | Ergebnis |
-|---|---|---|
-| Kalibriertes Weiß | `white` | Segment 1 bleibt weiß. Unter **Konfigurieren** sind Weißkanal 1 und 2 von 0 bis 255 einstellbar. Die voreingestellten Werte sind **255** und **10**. |
-| Eigene Farbe | `rgb` | Wähle unter **Konfigurieren** eine RGB-Farbe und den Modus **Eigene Farbe**. Beide Weißkanäle werden für diese Ausgabe auf null gesetzt. Deine Weißkalibrierung bleibt gespeichert. |
-| Im Verlauf | `gradient` | Alle acht Segmente nehmen am Regenbogen teil. Beim Start beginnt Rot auf Segment 1. Beim Umschalten während der Bewegung läuft der Rest ohne Phasensprung weiter. |
-
-Der letzte RGB-Wert und die beiden Weißkanäle werden getrennt gespeichert. Beim Zurückwechseln brauchst du die Farbe nicht neu einzustellen. Soll der erste Abschnitt ganz dunkel sein, setze **Helligkeit Segment 1** auf 0 %.
+Die restlichen nativen Beispiele: `10_segment_1_rgb.yaml` für reines RGB, `11_segment_1_weiss.yaml` für die Temperatur sowie `13_segment_1_aus.yaml` und `14_segment_1_ein.yaml` für getrenntes Schalten. Nutze in einem Aufruf nur eine der drei Farbangaben `rgb_color`, `rgbww_color` oder `color_temp_kelvin`. Die Helligkeit ist zusätzlich möglich.
 
 ### Getrennt oder zusammen dimmen
 
@@ -97,17 +127,18 @@ Der letzte RGB-Wert und die beiden Weißkanäle werden getrennt gespeichert. Bei
 |---|---|---|---|
 | Helligkeit Segment 1 | `first_brightness` | 0–100 % | Nur Segment 1, auch im mitlaufenden Modus |
 | Helligkeit ab Segment 2 | `rest_brightness` | 0–100 % | Alle Segmente ab Nummer 2, im Beispiel also 2 bis 8 |
-| Gesamthelligkeit | `master_brightness` | 1–100 % | Beide Gruppen proportional. Entspricht auch dem normalen Helligkeitsregler der neuen Lichtentität. |
+| Gesamthelligkeit | `master_brightness` | 1–100 % | Beide Gruppen proportional. Entspricht auch dem normalen Helligkeitsregler des Hauptlichts. |
 
 **Beispiel:** Stellst du Segment 1 auf 60 %, den Rest auf 100 % und die Gesamthelligkeit auf 50 %, gehen 30 % an Segment 1 und 50 % an den Rest. Drehst du die Gesamthelligkeit wieder auf 100 %, sind es wieder 60 % und 100 %. Die Integration rundet erst bei der Ausgabe auf ganze Prozent. Die beiden Gruppenwerte ändern sich beim Dimmen nicht.
 
-0 % auf einem Gruppenregler setzt dessen Segmenthelligkeit im gesendeten Paket auf null. Das ist kein Ausschaltbefehl. Wie die Firmware sehr kleine Werte darstellt, muss die echte Lichterkette zeigen. Um die ganze Lampe auszuschalten und die Animation anzuhalten, nutze **Licht aus** bzw. `light.turn_off`. Der letzte Gesamtdimmerwert bleibt erhalten.
+0 % auf einem Gruppenregler setzt dessen Segmenthelligkeit im gesendeten Paket auf null. Das ist kein Ausschaltbefehl. Wie die Firmware sehr kleine Werte darstellt, muss die echte Lichterkette zeigen. Um die ganze Lampe auszuschalten und die Animation anzuhalten, nutze **Kette aus** bzw. `light.turn_off` mit dem Hauptlicht als Ziel. Der letzte Gesamtdimmerwert bleibt erhalten.
 
-### Farbe und Helligkeit in einer Aktion setzen
+### Mehrere Einstellungen auf einmal vorbereiten
 
-Unter **Entwicklerwerkzeuge → Aktionen → WiZ Fairy Lights – 8-Segment Shifting Color Loop: Farbe und Helligkeit einstellen** kannst du zum Beispiel vorn ein festes Orange und den Rest in halber Helligkeit einstellen. In der Oberfläche gibt es dafür einen Farbwähler. In YAML sieht der Aufruf so aus:
+Mit `wiz_segments.set_appearance` am **Hauptlicht** stellst du mehrere Werte in einem Schritt ein. Die separate Aktion schaltet die Lampe nicht ein. In **Entwicklerwerkzeuge → Aktionen** kannst du z. B. dieses YAML aus `06_eigene_farbe.yaml` verwenden:
 
 ```yaml
+# Save only if the string is off. When active: 30% on segment 1 and 50% on the rest.
 action: wiz_segments.set_appearance
 target:
   entity_id: light.wiz_rgbic_abc123
@@ -119,24 +150,33 @@ data:
   master_brightness: 50
 ```
 
-- Beim **laufenden Verlauf** werden Änderungen mit dem nächsten Bild wirksam. Die Bewegung startet nicht von vorne.
-- Ein zuvor von dieser Integration gezeigtes **Standbild** oder ein angehaltener Verlauf wird einmal neu ausgegeben und bleibt stehen. Vor dem Senden prüft die Integration den Schaltzustand und einen gemeldeten Szenenwechsel.
-- Bei **ausgeschalteter Lampe**, nach einem Neustart ohne eigenes Bild oder nach einem erkannten Wechsel in eine fremde Szene werden die Werte nur gespeichert. Starte dann bei Bedarf den Verlauf oder sende ein neues Standbild. Die Integration errät keine Segmentfarben.
-- **Speicherung:** Die Einstellung gilt je Lampe und bleibt nach einem Neustart erhalten. Die Animation selbst startet nach einem Neustart, Profilwechsel oder einer geänderten Segmentzahl nicht automatisch. Die Lichtattribute `effective_first_pct` und `effective_rest_pct` zeigen die berechneten Sollwerte, keine Messwerte.
+Bei `set_appearance`, `start_gradient` und `set_segments` sind `first_mode`, `first_rgb` und die drei Helligkeiten optional. Ohne expliziten Modus wählt `first_rgb` automatisch `rgb`. `set_appearance` kann zusätzlich `white_1` und `white_2` als **WiZ-Rohwerte** setzen. Ohne Modus und ohne RGB-Angabe wählen diese Felder `white`. Bei gewünschter Mischung gib `first_mode: rgbww` ausdrücklich an. Im Optionsdialog gilt der sichtbar gewählte Modus. Die Werte bleiben je Eintrag gespeichert. Anders als **Mein Weiß** setzt `08_kalibriertes_weiss.yaml` auch alle drei Helligkeiten auf 100 % zurück.
 
-Bei `set_appearance`, `start_gradient` und `set_segments` sind `first_mode`, `first_rgb` und die drei Helligkeiten optional. Ohne expliziten Modus wählt die Angabe von `first_rgb` automatisch `rgb`. `set_appearance` kann zusätzlich `white_1` und `white_2` setzen; ohne Modus oder RGB-Angabe wird dabei `white` ausgewählt. Im Konfigurationsdialog gilt immer der sichtbar gewählte Modus. Für die ursprüngliche Weißkalibrierung und volle Helligkeit gibt es `beispiele/08_kalibriertes_weiss.yaml`.
+### Verlauf und Standbilder
 
-### Verlauf bedienen
+Zum Starten unter **Entwicklerwerkzeuge → Aktionen** wähle das **Hauptlicht** aus oder verwende `01_starten.yaml`:
+
+```yaml
+action: wiz_segments.start_gradient
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  speed: 10
+  spacing: 15
+  interval: 0.5
+```
+
+Mit den Standardwerten bleibt Segment 1 weiß. Rot beginnt bei Segment 2 und erreicht nach etwa 4,5 Sekunden Segment 8. Ein voller Umlauf dauert bei ungestörter Verbindung rund 18 Sekunden. Startest du im Modus **Im Verlauf**, beginnt Rot bei Segment 1.
 
 | Bedienung | Wirkung |
 |---|---|
-| Neues Licht einschalten oder Effekt `colorloop` wählen | Startet den Verlauf. Wenn er schon läuft, entsteht kein zweiter Task. |
+| Hauptlicht einschalten oder Effekt `colorloop` wählen | Startet den Verlauf. Wenn er schon läuft, entsteht kein zweiter Task. |
 | `wiz_segments.start_gradient` | Start wie oben. Optional lassen sich Tempo, Farbe und Helligkeit mitgeben. Ohne Felder gelten die aktuellen Werte. |
 | Effekt `off` oder `wiz_segments.stop_gradient` | Nur die Bewegung anhalten. Der Schaltzustand bleibt erhalten. |
 | `wiz_segments.set_segments` | Verlauf beenden, einschalten und die statischen Farben zeigen. |
-| Neues Licht ausschalten | Verlauf beenden, dann die Lampe ausschalten. |
+| Hauptlicht ausschalten | Verlauf beenden, dann die Lampe ausschalten. |
 
-Die bisherigen drei Regler bleiben erhalten:
+Die drei Regler für die Bewegung bleiben erhalten:
 
 | Regler | Feld | Vorgabe | Bereich und Wirkung |
 |---|---|---|---|
@@ -148,7 +188,7 @@ Die bisherigen drei Regler bleiben erhalten:
 
 Die Liste `colors` richtet sich nach dem Modus. Jeder Eintrag enthält drei ganze Zahlen von 0 bis 255. Identische Nachbarn bleiben getrennt. Ungültige Listen stoppen keinen laufenden Verlauf.
 
-- **Weiß oder eigene Farbe:** genau sieben RGB-Tripel für die Segmente 2 bis 8. Das Beispiel unten setzt `first_mode` ausdrücklich, damit es unabhängig vom vorherigen Modus funktioniert.
+- **Weiß, eigene Farbe oder RGB + Weiß:** genau sieben RGB-Tripel für die Segmente 2 bis 8. Das Beispiel unten setzt `first_mode` ausdrücklich, damit es unabhängig vom vorherigen Modus funktioniert.
 - **Im Verlauf:** genau acht RGB-Tripel für die Segmente 1 bis 8. Trotz des Modusnamens bleibt ein statischer Aufruf ein Standbild. Siehe `beispiele/09_statisch_alle.yaml`.
 - Wechselst du bei einem Standbild von sieben auf acht freie Farben, übernimmt Segment 1 zunächst die Farbe von Segment 2. Hattest du dagegen schon acht Farben geschickt, bleibt die erste Farbe unter dem Weiß oder der Fixfarbe gespeichert, solange das Bild im Speicher ist.
 
@@ -170,10 +210,11 @@ data:
 
 ### Was die Integration sendet
 
-- Lokaler Unicast über UDP-Port 38899, ohne zusätzlichen Push-Listener. Kein Zugriff auf die WiZ-Cloud. Die Einrichtung verwendet `getSystemConfig` und `getPilot`. Die Segmentzahl wird manuell festgelegt und nie durch ein eventuell fehlendes `swHead` überschrieben. Die Integration unterstützt 2 bis 12 Segmente, einen Schritt pro Segment.
-- Die private Bibliothek erzeugt die Nachricht mit `SegmentStep(rgb=..., brightness=...)` und `PilotBuilder(segments=...).set_pilot_message(state=True)`. Der Adapter setzt `sceneId` auf **256**, ergänzt die erkannte MAC-Adresse und trägt nur im Weißmodus die zwei Weißkanäle in den ersten Schritt ein. In der Grundeinstellung ist das unverändert `[0, 0, 0, 0, 255, 10, 0, 100, 0, 0, 0, 0, 1]`. Helligkeit steht bei jedem Segment an Index 7. Jeder Vektor hat 13 Werte, `modifier` ist 100 und `support` ist 17. Unmittelbar vor `await light.send(...)` prüft der Adapter Slot, Vektoren und Sollhelligkeiten erneut. Ausschalten ist ein separater Befehl ohne Szenenwechsel.
-- Home Assistant berechnet die Farben fortlaufend. Nur der bewusste Start und ein statischer Farbaufruf setzen `state: true`. Vor jedem Folgebild liest HA den Schaltzustand; Folgepakete enthalten keinen erneuten Einschaltbefehl. Meldet die Lampe `aus`, endet der Verlauf. Nach einer bestätigten Rückmeldung von Slot 256 beendet ein gemeldeter Wechsel in einen anderen Modus ebenfalls den Verlauf. Im Leerlauf wird der Status regulär alle 15 Sekunden gelesen.
-- WiZ-App und offizielle Integration steuern dieselbe Hardware. Halte den Verlauf vor anderen Farbbefehlen an. Meldet die Firmware keinen verwertbaren Szenenwechsel, ist eine anderweitige Farbänderung nicht sicher zu erkennen. Die Segmententität zeigt keine erfundenen Ist-Farben. Ein in der Lampe dauerhaft gespeicherter Colorloop wird weder vorausgesetzt noch eingerichtet.
+- Die Integration kommuniziert lokal über UDP-Port 38899 ohne zusätzlichen Push-Listener und ohne WiZ-Cloud. `getSystemConfig` und `getPilot` liefern Geräteinformationen und Schaltzustand. Die manuelle Segmentzahl (2 bis 12) hat immer Vorrang. Ein fehlendes `swHead` ändert sie nicht.
+- Die private Bibliothek erzeugt die Nachricht mit `SegmentStep(rgb=..., width=1, brightness=...)` und `PilotBuilder(segments=...).set_pilot_message(state=True)`. Der Adapter setzt `sceneId` auf **256**, ergänzt die MAC-Adresse und trägt im Weiß- oder Mischmodus die beiden Weißwerte in den ersten Schritt ein. In der Grundeinstellung ist das `[0, 0, 0, 0, 255, 10, 0, 100, 0, 0, 0, 0, 1]`. Jeder Vektor hat 13 Werte, die Helligkeit steht an Index 7. `modifier` ist 100, `support` ist 17. Unmittelbar vor `await light.send(...)` prüft der Adapter Slot, Vektoren und Sollhelligkeiten erneut. Nur das Ausschalten der ganzen Kette ist ein separater Befehl ohne Szenenwechsel.
+- Der Host berechnet die Folgefarben. Nur ein bewusster Start, ein statischer Farbaufruf oder der Einzelstart aus AUS setzen `state: true`. Vor Folgeframes liest HA den Schaltzustand. Die Bilder enthalten keinen erneuten Einschaltbefehl. Bei einer Aus-Meldung endet die Animation. Nach einer bestätigten Rückmeldung von Slot 256 beendet auch ein gemeldeter Szenenwechsel den Verlauf. Im Leerlauf fragt das Hauptlicht regulär alle 15 Sekunden ab. Die neue Lichtentität öffnet keine eigene Verbindung.
+- Die Attribute `effective_first_pct` und `effective_rest_pct` am Hauptlicht sind berechnete Werte, keine Messungen. `segment_1_solo` kennzeichnet den Einzelbetrieb. Bei mitlaufendem Segment 1 zeigt HA eine lokale Farbstichprobe statt laufender Farbmeldungen pro Bild. Einstellungen werden nur bei Änderungen gespeichert. Das Grundbild bleibt im Arbeitsspeicher. Ein in der Lampe gespeicherter Colorloop wird nicht vorausgesetzt.
+- WiZ-App und offizielle Integration steuern dieselbe Hardware. Halte den Verlauf vor anderen Farbbefehlen an. Eine Änderung im selben Slot oder ohne verwertbare Szenenrückmeldung ist nicht sicher erkennbar.
 
 ## 4. Einen anderen PR oder Branch verwenden
 
@@ -199,13 +240,17 @@ Das Werkzeug ist kein universeller Paketmanager. Es erwartet die Modulstruktur d
 
 | Symptom | Nächster Schritt |
 |---|---|
-| Integration fehlt in der Suche | Prüfe den Pfad bis `wiz_segments/manifest.json`, starte HA neu und lade danach den Browser neu. Keine verschachtelten ZIP-Ordner. |
-| Einrichtung scheitert | Prüfe die aktuelle IP, die lokale Kommunikation in der WiZ-App und die Erreichbarkeit vom **HA-System** aus. |
-| Nur das erste Bild erscheint | Prüfe unter **Einstellungen → System → Protokolle** die Meldungen zu `wiz_segments`. Die Lampe muss `setPilot` bestätigen und `getPilot` mit gültigem Schaltzustand beantworten. Die Folgeframes ohne `state` sind auf echter Hardware noch zu bestätigen. Diese Fassung nutzt unsignierte lokale Anfragen; eine Signaturpflicht kann das Schreiben verhindern. |
-| Farben springen oder werden ersetzt | Beende konkurrierende Skripte oder Automationen. Teste zuerst `03_statisch.yaml`, dann den Start. Prüfe, dass acht Segmente eingetragen sind. |
-| Helligkeit oder Farbe ändert sich nicht | Prüfe den Modus, die Gruppenregler und die Gesamthelligkeit. Nach einem Neustart fehlt das letzte eigene Standbild. Führe einmal `start_gradient` oder `set_segments` aus. Prüfe die berechneten Prozentwerte in den Lichtattributen. |
-| Licht vorübergehend nicht verfügbar | Bei ungültigem Status, Fehlern oder drei ausbleibenden Bestätigungen hintereinander während der Bewegung endet der Verlauf. Nach wiederhergestellter Verbindung startet er aus Sicherheitsgründen nicht selbsttätig. |
-| Profil ist nicht ladbar | Kopiere den gesamten Profilordner unverändert neu. Prüfe die ausgewählte Commit-ID; wähle bei Bedarf das mitgelieferte Profil. |
+| Integration fehlt oder es gibt nur ein Licht | Prüfe den Pfad bis `wiz_segments/manifest.json` und die Version 1.2.0. HA vollständig neu starten und die Seite neu laden. Kein verschachtelter ZIP-Ordner. |
+| Einrichtung scheitert | Prüfe IP, lokale Kommunikation in WiZ und Erreichbarkeit vom HA-System. |
+| Kein Farbkreis | Prüfe, ob du das **Licht Segment 1** gewählt hast, nicht das Hauptlicht oder die Modusauswahl. Schalte es ein und öffne den Lichtdialog. |
+| Kachel zeigt *Unbekannt* | Ist die Kette an, aber kein eigenes Grundbild bekannt? Einmal **Start** wählen oder ein eigenes Standbild setzen. |
+| Karte meldet eine unbekannte Entität | Vergleiche alle Beispiel-IDs mit den tatsächlichen IDs auf der Geräteseite, auch bei den Zielen der Schaltflächen. |
+| Weiß wirkt umgekehrt | Ändere unter **Konfigurieren** die Zuordnung der beiden Kanäle, nicht die Kalibrierung. Stelle die Temperatur erneut ein. |
+| Die Farbe ändert sich nicht | Prüfe Gruppenregler, Gesamtdimmer und `effective_first_pct`. Sehr niedrige Werte können auf 0 % gerundet werden. Prüfe bei Schwarz, ob alle aktiven Farbanteile null sind. |
+| Nur das erste Bild erscheint | Prüfe unter **Einstellungen → System → Protokolle** die Einträge zu `wiz_segments`. Die Lampe muss `setPilot` bestätigen und `getPilot` gültig beantworten. Die Folgeframes ohne `state` sind auf echter Hardware noch zu bestätigen. Diese Fassung nutzt unsignierte lokale Anfragen. Eine Signaturpflicht kann das Schreiben verhindern. |
+| Farben springen | Beende konkurrierende Skripte oder Automationen und prüfe die Segmentzahl. |
+| Licht nicht verfügbar | Nach Lesefehlern oder drei ausbleibenden Schreibbestätigungen in Folge endet der Verlauf. Bei wiederhergestellter Verbindung startet er nicht selbsttätig. |
+| Profil nicht ladbar | Kopiere den Profilordner unverändert neu. Prüfe die ausgewählte Commit-ID oder wähle das mitgelieferte Profil. |
 
 **Deinstallation:** Verlauf anhalten, unter Geräte & Dienste den Eintrag von **WiZ Fairy Lights – 8-Segment Shifting Color Loop** entfernen, nur `custom_components/wiz_segments` löschen und HA neu starten. Die offizielle WiZ-Integration bleibt bestehen. Dies stellt eine frühere Belegung des Slots nicht wieder her.
 
@@ -214,7 +259,8 @@ Das Werkzeug ist kein universeller Paketmanager. Es erwartet die Modulstruktur d
 - Quelle: [pywizlight, PR #220](https://github.com/sbidy/pywizlight/pull/220), `davkutalek/pywizlight`, Branch `rgbic-segments`, festgehaltener Commit `e28c34b2e2ee9b625c1d6384d45030c124c5a1f1`. Die wirksame Auswahl erfolgt über die Commit-ID, nicht über die Versionszeichenfolge `0.6.7`.
 - Enthalten sind die 14 benötigten Python-Laufzeitmodule, die ursprüngliche MIT-Lizenz und `profile.json` mit Git-Blob-IDs der Originale und SHA-256-Werten der eingebetteten Dateien. Nicht enthalten ist das separate Kommandozeilenprogramm `cli.py`. Die private Kopie nutzt relative Paketimporte und die Slot-Konstante 256 mit angepasstem Kommentar. Die globale Installation von `pywizlight` wird weder ersetzt noch umgebogen. Siehe auch das [Manifest der offiziellen WiZ-Integration](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components/wiz/manifest.json).
 - Die HA-Anbindung orientiert sich an den APIs für [Entitätsaktionen](https://contributors.home-assistant.io/blog/2025/09/25/entity-services-api-changes/) und [Optionsdialoge](https://contributors.home-assistant.io/core/integrations/options-flow/).
-- Offline geprüft: Ein kompletter Umlauf wurde mit dem ursprünglichen Referenzverlauf verglichen. Alle 36 Bilder mit je acht Segmentvektoren stimmen überein. Zusätzlich geprüft wurden die drei Modi, beide Weißkanäle, die prozentuale Skalierung, Live-Wechsel, Standbilder und das Speichern der Optionen. Die Tests benutzen die echte private PR-Bibliothek bis zur Serialisierung, simulieren aber den UDP-Transport, die Lampenantworten und die Home-Assistant-Schnittstellen. Keine Inbetriebnahme an einer realen Lampe, kein laufender HA-Core und kein Live-Downloadtest des Zusatzwerkzeugs.
+- Für das Dashboard: [HA-Kachel](https://www.home-assistant.io/dashboards/tile/) und [Kartenfunktionen](https://www.home-assistant.io/dashboards/features/).
+- Offline geprüft: Ein voller Umlauf wurde mit dem ursprünglichen Referenzverlauf verglichen. Alle 36 Bilder mit je acht Segmentvektoren stimmen in der Grundeinstellung überein. Geprüft sind außerdem die vier Modi, beide Kanalreihenfolgen, Farbtemperatur, RGBWW, Helligkeit, getrenntes Schalten, Livewechsel, Standbilder und das Speichern der Optionen. Die 75 Offline-Tests nutzen unter anderem die private PR-Bibliothek bis zur Serialisierung. UDP-Transport, Lampenantworten und HA-Schnittstellen werden nachgebildet. Ein Test mit einer echten Lampe, einem laufenden HA-Core und der Dashboard-Ansicht im Browser steht noch aus. Der Live-Download des Zusatzwerkzeugs wurde nicht getestet.
 
 Die netzwerkfreien Tests lassen sich ab Python 3.11 **im entpackten Projektordner auf einem PC** wiederholen. Dabei wird keine echte Lampe angesprochen:
 

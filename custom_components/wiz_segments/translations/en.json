@@ -41,7 +41,7 @@
     "step": {
       "init": {
         "title": "Color and brightness",
-        "description": "Color and brightness can be changed during the effect. Only a new profile or segment count reloads the entry and stops the effect.",
+        "description": "Use the Segment 1 light for color and brightness. Map the white channels here. Only changing the profile or segment count reloads the entry and stops the effect.",
         "data": {
           "segment_count": "Number of segments",
           "profile": "pywizlight profile",
@@ -51,18 +51,20 @@
           "rest_brightness": "Rest brightness",
           "master_brightness": "Master brightness",
           "white_1": "White channel 1",
-          "white_2": "White channel 2"
+          "white_2": "White channel 2",
+          "white_order": "White channel mapping"
         },
         "data_description": {
           "segment_count": "For the 20 m fairy lights use 8 including segment 1.",
           "profile": "PR #220 is included. Additional reviewed profiles can be installed locally.",
-          "first_mode": "Keep white or a fixed RGB color, or include segment 1 from the next frame.",
-          "first_rgb": "Used by Custom color. Your white calibration is stored separately.",
+          "first_mode": "White, RGB, RGB + white or Follow gradient. Changing the color of the Segment 1 light automatically selects the matching mode.",
+          "first_rgb": "RGB component for Custom color and RGB + white. Retained in white mode.",
           "first_brightness": "Applies to the first segment in any mode. Set to 0% to hide it.",
           "rest_brightness": "Applies to every segment after the first. Set to 0% to hide them.",
           "master_brightness": "Scales both groups without changing their individual settings. Turn off the light for zero.",
-          "white_1": "Calibrated white: channel at index 4. Original value: 255.",
-          "white_2": "Calibrated white: channel at index 5. Original value: 10."
+          "white_1": "Raw value at index 4 for White and RGB + white. Calibrated default: 255.",
+          "white_2": "Raw value at index 5 for White and RGB + white. Calibrated default: 10.",
+          "white_order": "The physical order is unconfirmed. Swap warm and cold if the temperature control works in reverse. The two raw values do not change."
         }
       }
     },
@@ -94,23 +96,35 @@
       },
       "master_brightness": {
         "name": "Master brightness"
+      },
+      "warm_white": {
+        "name": "Segment 1 warm white"
+      },
+      "cold_white": {
+        "name": "Segment 1 cold white"
       }
     },
     "select": {
       "first_mode": {
         "name": "First segment",
         "state": {
-          "white": "Calibrated white",
+          "white": "White (warm/cold)",
           "rgb": "Custom color",
-          "gradient": "Follow gradient"
+          "gradient": "Follow gradient",
+          "rgbww": "RGB + white"
         }
+      }
+    },
+    "light": {
+      "segment_1": {
+        "name": "Segment 1"
       }
     }
   },
   "services": {
     "start_gradient": {
       "name": "Start gradient",
-      "description": "Run one color loop. Omitted parameters keep their current values.",
+      "description": "Target the main light. Run one color loop. Omitted parameters keep their current values.",
       "fields": {
         "speed": {
           "name": "Speed",
@@ -126,7 +140,7 @@
         },
         "first_mode": {
           "name": "First segment",
-          "description": "Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow gradient takes its first color from the list."
+          "description": "Fixed color (white, RGB or RGB + white) or Follow gradient. Only Follow gradient starts a static color list at segment 1."
         },
         "first_rgb": {
           "name": "First segment color",
@@ -148,11 +162,11 @@
     },
     "stop_gradient": {
       "name": "Stop gradient",
-      "description": "Stop movement and keep the last frame."
+      "description": "Target the main light. Stop movement and keep the last frame."
     },
     "set_segments": {
       "name": "Set segment colors",
-      "description": "Stop movement and turn on the static colors.",
+      "description": "Target the main light. Stop movement and turn on the static colors.",
       "fields": {
         "colors": {
           "name": "RGB colors",
@@ -160,7 +174,7 @@
         },
         "first_mode": {
           "name": "First segment",
-          "description": "Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow gradient takes its first color from the list."
+          "description": "Fixed color (white, RGB or RGB + white) or Follow gradient. Only Follow gradient starts a static color list at segment 1."
         },
         "first_rgb": {
           "name": "First segment color",
@@ -182,11 +196,11 @@
     },
     "set_appearance": {
       "name": "Set color and brightness",
-      "description": "Adjust the running effect or last local frame without switching on the light or starting an effect.",
+      "description": "Target the main light. Adjust the running effect or last local frame without switching on the light or starting an effect.",
       "fields": {
         "first_mode": {
           "name": "First segment",
-          "description": "Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow gradient takes its first color from the list."
+          "description": "Fixed color (white, RGB or RGB + white) or Follow gradient. Only Follow gradient starts a static color list at segment 1."
         },
         "first_rgb": {
           "name": "First segment color",
@@ -206,11 +220,11 @@
         },
         "white_1": {
           "name": "White channel 1",
-          "description": "Calibrated white: channel at index 4. Original value: 255."
+          "description": "Raw value at index 4 for White and RGB + white. Calibrated default: 255."
         },
         "white_2": {
           "name": "White channel 2",
-          "description": "Calibrated white: channel at index 5. Original value: 10."
+          "description": "Raw value at index 5 for White and RGB + white. Calibrated default: 10."
         }
       }
     }
@@ -218,9 +232,16 @@
   "selector": {
     "first_mode": {
       "options": {
-        "white": "Calibrated white",
+        "white": "White (warm/cold)",
         "rgb": "Custom color",
-        "gradient": "Follow gradient"
+        "gradient": "Follow gradient",
+        "rgbww": "RGB + white"
+      }
+    },
+    "white_order": {
+      "options": {
+        "warm_cold": "Index 4 warm, index 5 cold (default)",
+        "cold_warm": "Index 4 cold, index 5 warm"
       }
     }
   }

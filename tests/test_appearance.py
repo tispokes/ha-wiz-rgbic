@@ -51,7 +51,7 @@ class ColorTests(unittest.TestCase):
 
     def test_all_sizes_modes_and_guard(self):
         for n in range(2,13):
-            for mode in ('white','rgb','gradient'):
+            for mode in ('white','rgb','gradient','rgbww'):
                 ap=Appearance(first_mode=mode,first_rgb=(10,20,30),white_1=150,white_2=20,
                               first_brightness=60,rest_brightness=100,master_brightness=50)
                 colors=rainbow(0,n,15,include_first=ap.include_first)
@@ -63,7 +63,7 @@ class ColorTests(unittest.TestCase):
                 self.assertTrue(all(len(r)==13 and r[-1]==1 for r in rows))
                 self.assertEqual([row[7] for row in rows],[30]+[50]*(n-1))
                 self.assertEqual(rows[0][1:6],{'white':[0,0,0,150,20],'rgb':[10,20,30,0,0],
-                                  'gradient':[255,0,0,0,0]}[mode])
+                                  'gradient':[255,0,0,0,0],'rgbww':[10,20,30,150,20]}[mode])
                 self.assertTrue(all(r[4:7]==[0,0,0] for r in rows[1:]))
                 for idx,col,val in [(0,7,31),(1,7,101),(1,4,10),(0,5,12),(0,8,1)]:
                     bad=deepcopy(msg);bad['params']['elm']['steps'][idx][col]=val

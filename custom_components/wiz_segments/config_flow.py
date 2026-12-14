@@ -17,7 +17,7 @@ from .appearance import APPEARANCE_KEYS, Appearance
 from .connection import Connection, DeviceError, WrongDevice
 from .const import (
     CONF_APPEARANCE, CONF_COUNT, CONF_PROFILE, DEFAULT_COUNT, DEFAULT_SHA, DOMAIN,
-    DIMMERS, FIRST_MODES, MAX_COUNT, MIN_COUNT,
+    DIMMERS, FIRST_MODES, MAX_COUNT, MIN_COUNT, WHITE_ORDERS,
 )
 from .frames import check_count
 from .profiles import ProfileError, list_profiles, load_profile
@@ -62,6 +62,10 @@ def _appearance_fields(appearance: Appearance) -> dict:
                                  mode=SelectSelectorMode.DROPDOWN)
         ),
         vol.Required("first_rgb", default=list(appearance.first_rgb)): ColorRGBSelector(),
+        vol.Required("white_order", default=appearance.white_order): SelectSelector(
+            SelectSelectorConfig(options=list(WHITE_ORDERS), translation_key="white_order",
+                                 mode=SelectSelectorMode.DROPDOWN)
+        ),
     }
     for key, spec in DIMMERS.items():
         fields[vol.Required(key, default=getattr(appearance, key))] = NumberSelector(

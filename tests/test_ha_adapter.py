@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from enum import IntFlag
 from importlib import import_module
 import sys
 from types import ModuleType, SimpleNamespace as Obj
@@ -66,6 +67,10 @@ class Entity:
         return self.last
 
 
+class Feature(IntFlag):
+    EFFECT = 4
+
+
 class HAError(Exception):
     pass
 
@@ -103,15 +108,17 @@ def doubles(*, modern):
         NumberSelectorMode=Obj(BOX='box',SLIDER='slider'), ColorRGBSelector=lambda:'color_rgb',
         SelectSelector=lambda cfg:cfg, SelectSelectorConfig=dict, SelectSelectorMode=Obj(DROPDOWN='dropdown'))
 
-    def register(hass, domain, name, *, entity_domain, schema, func):
+    def register(hass, domain, name, *, entity_domain, schema, func, required_features=None):
         assert domain == 'wiz_segments' and entity_domain == 'light'
         assert name not in hass.actions
         hass.actions[name] = (schema,func)
+        hass.action_features[name] = list(required_features or ())
 
     mod('homeassistant.helpers.service', async_register_platform_entity_service=register)
     mod('homeassistant.components')
-    mod('homeassistant.components.light', ColorMode=Obj(ONOFF='onoff', BRIGHTNESS='brightness'), LightEntity=Entity,
-        LightEntityFeature=Obj(EFFECT=4))
+    mod('homeassistant.components.light', LightEntity=Entity, LightEntityFeature=Feature,
+        ColorMode=Obj(ONOFF='onoff', BRIGHTNESS='brightness', RGB='rgb', RGBWW='rgbww',
+                      COLOR_TEMP='color_temp'))
     mod('homeassistant.components.select', SelectEntity=Entity)
     mod('homeassistant.components.number', NumberMode=Obj(SLIDER='slider'), RestoreNumber=Entity)
     # Check field names and methods without emulating Home Assistant's schema engine.
@@ -178,7 +185,7 @@ class HAContract(LocalTest):
             self.reloads.append(entry_id)
             return True
 
-        self.hass = Obj(actions={}, async_add_executor_job=asyncio.to_thread,
+        self.hass = Obj(actions={}, action_features={}, async_add_executor_job=asyncio.to_thread,
                         bus=Obj(async_listen_once=listen),
                         config_entries=Obj(async_forward_entry_setups=setup,
                                            async_reload=reload_entry, async_update_entry=update,
@@ -197,16 +204,22 @@ class HAContract(LocalTest):
     async def test_startup_services_restore_and_unload(self):
         self.assertTrue(await self.integration.async_setup_entry(self.hass,self.entry))
         self.addAsyncCleanup(self.entry.runtime_data.close)
-        self.assertEqual(len(self.entities), 8)
-        light, speed, spacing, interval = self.entities[:4]
-        self.assertEqual([n._attr_native_value for n in self.entities[1:7]], [12, 15, .5, 100, 100, 100])
+        self.assertEqual(len(self.entities), 11)
+        light, segment, speed, spacing, interval = self.entities[:5]
+        self.assertEqual([n._attr_native_value for n in self.entities[2:10]], [12, 15, .5, 100, 100, 100, 255, 10])
         self.assertFalse(light.is_on)
         self.assertEqual(light.effect,'off')
         self.assertEqual(light._attr_device_info['identifiers'], {('wiz_segments',MAC)})
         self.assertEqual(len(self.lamp.writes), 0)
         self.assertEqual(set(self.hass.actions), {'start_gradient','stop_gradient','set_segments','set_appearance'})
-        for _, method in self.hass.actions.values():
+        for name, (_, method) in self.hass.actions.items():
             self.assertTrue(callable(getattr(light,method)))
+            self.assertFalse(hasattr(segment,method))
+            flags = self.hass.action_features[name]
+            self.assertEqual(flags, [Feature.EFFECT])
+            matches = [e for e in (light, segment) if any(
+                e._attr_supported_features & f == f for f in flags)]
+            self.assertEqual(matches, [light])
         await light.async_turn_on(effect='colorloop')
         self.assertTrue(light.is_on)
         self.assertEqual(light.effect,'colorloop')
@@ -289,7 +302,8 @@ class HAContract(LocalTest):
         opt.hass, opt.config_entry = self.hass, self.entry
         form = (await opt.async_step_init())['data_schema']
         self.assertEqual(form['first_rgb'], 'color_rgb')
-        self.assertEqual(form['first_mode']['options'], ['white','rgb','gradient'])
+        self.assertEqual(form['first_mode']['options'], ['white','rgb','gradient','rgbww'])
+        self.assertEqual(form['white_order']['options'], ['warm_cold','cold_warm'])
         previous = dict(self.entry.options)
         bad = await opt.async_step_init(dict(previous, first_brightness=100.5))
         self.assertEqual(bad['errors'], {'base':'invalid_appearance'})
@@ -303,7 +317,7 @@ class HAContract(LocalTest):
         self.assertIs(ctrl._task, worker)
         self.assertEqual(self.reloads, [])
         self.assertEqual(mode._attr_current_option, 'rgb')
-        self.assertEqual([n._attr_native_value for n in self.entities[4:7]], [40,90,50])
+        self.assertEqual([n._attr_native_value for n in self.entities[5:8]], [40,90,50])
         self.assertEqual(light.extra_state_attributes['effective_first_pct'],20)
         self.assertEqual(light.extra_state_attributes['effective_rest_pct'],45)
         await self.next_frame()
@@ -317,7 +331,7 @@ class HAContract(LocalTest):
         await self.integration.async_setup_entry(self.hass,self.entry)
         ctrl = self.entry.runtime_data
         self.addAsyncCleanup(ctrl.close)
-        light, _, _, _, first, rest, master, mode = self.entities
+        light, _, _, _, _, first, rest, master, _, _, mode = self.entities
         await first.async_set_native_value(60.0)
         await rest.async_set_native_value(80.0)
         await master.async_set_native_value(50.0)
@@ -368,6 +382,231 @@ class HAContract(LocalTest):
         self.assertEqual(self.entities[-1]._attr_current_option,'rgb')
         self.assertEqual(self.lamp.writes,[])
         self.assertFalse(ctrl.running)
+
+
+    async def ready(self):
+        self.assertTrue(await self.integration.async_setup_entry(self.hass, self.entry))
+        self.addAsyncCleanup(self.entry.runtime_data.close)
+        self.addAsyncCleanup(self.flush_updates)
+        self.ctrl = self.entry.runtime_data
+        self.main, self.segment = self.entities[:2]
+        self.mode = self.entities[-1]
+        self.numbers = {e._key: e for e in self.entities if hasattr(e, '_key')}
+
+    async def test_segment_light_is_native_and_not_an_effect_target(self):
+        await self.ready()
+        first = self.segment
+        self.assertEqual(first._attr_unique_id, MAC + '_segment_1')
+        self.assertEqual(first._attr_translation_key, 'segment_1')
+        self.assertEqual(first._attr_device_info, self.main._attr_device_info)
+        self.assertEqual(len({e._attr_unique_id for e in self.entities}), 11)
+        self.assertEqual(first._attr_supported_color_modes, {'rgb','rgbww','color_temp'})
+        self.assertFalse(first._attr_supported_features & Feature.EFFECT)
+        self.assertFalse(first._attr_should_poll)
+        self.assertIsNone(first.color_mode)
+        self.assertFalse(first.is_on)
+        self.assertIsNone(first.brightness)
+        self.assertIsNone(first.rgbww_color)
+        self.assertEqual(self.lamp.writes, [])
+        await self.main.async_set_segments([[4,5,6]]*7)
+        self.assertTrue(first.is_on)
+        self.assertEqual(first.color_mode, 'color_temp')
+        self.assertIsNotNone(first.color_temp_kelvin)
+        self.assertIsNone(first.rgb_color)
+        self.assertEqual(first.brightness, 255)
+        self.assertEqual(self.lamp.writes[0]['elm']['steps'][0], list(const.FIXED_WHITE))
+        self.assertEqual(self.main.extra_state_attributes['slot'], 256)
+
+    async def test_dashboard_rgb_temperature_and_manual_mix(self):
+        await self.ready()
+        first, main = self.segment, self.main
+        warm, cold = (self.numbers[k] for k in ('warm_white','cold_white'))
+        output = lambda: self.lamp.writes[-1]['elm']['steps']
+        await main.async_set_segments([[i,10,247] for i in range(7)], master_brightness=50,
+                                      rest_brightness=74)
+        rest = output()[1:]
+        await first.async_turn_on(rgb_color=(120,13,90), brightness=153)
+        self.assertEqual(first.rgb_color, (120,13,90))
+        self.assertIsNone(first.rgbww_color)
+        self.assertEqual(first.color_mode, 'rgb')
+        self.assertEqual(first.brightness,153)
+        self.assertEqual(self.numbers['first_brightness']._attr_native_value,60)
+        self.assertEqual(self.mode._attr_current_option,'rgb')
+        self.assertEqual((warm._attr_native_value,cold._attr_native_value),(0,0))
+        self.assertEqual(output()[0][1:8],[120,13,90,0,0,0,30])
+        await warm.async_set_native_value(66.0)
+        await cold.async_set_native_value(17.0)
+        self.assertEqual(first.color_mode,'rgbww')
+        self.assertEqual(first.rgbww_color,(120,13,90,17,66))
+        self.assertEqual(output()[0][1:8],[120,13,90,66,17,0,30])
+        self.assertIsNone(first.color_temp_kelvin)
+        self.assertIsNone(first.rgb_color)
+        await first.async_turn_on(rgbww_color=[19,35,67,22,111])
+        self.assertEqual(first.rgbww_color,(19,35,67,22,111))
+        self.assertEqual((warm._attr_native_value,cold._attr_native_value),(111,22))
+        self.assertEqual(output()[0],[0,19,35,67,111,22,0,30,0,0,0,0,1])
+        for k,ww,cw in [(first._attr_min_color_temp_kelvin,255,0),
+                        (first._attr_max_color_temp_kelvin,0,255)]:
+            await first.async_turn_on(color_temp_kelvin=k)
+            self.assertEqual(first.color_mode, 'color_temp')
+            self.assertEqual(first.color_temp_kelvin,k)
+            self.assertEqual(output()[0][1:8],[0,0,0,ww,cw,0,30])
+            self.assertEqual((warm._attr_native_value,cold._attr_native_value),(ww,cw))
+        await first.async_turn_on(color_temp_kelvin=3200)
+        self.assertEqual(first.color_temp_kelvin,3200)
+        self.assertEqual(sum(output()[0][4:6]),255)
+        self.assertEqual(self.mode._attr_current_option,'white')
+        await self.numbers['first_brightness'].async_set_native_value(40)
+        self.assertEqual(first.brightness,102)
+        self.assertEqual(first.color_temp_kelvin,3200)
+        self.assertEqual(self.main.brightness,128)
+        await self.flush_updates()
+        self.assertEqual(self.reloads,[])
+        self.assertEqual(self.entry.options['appearance']['requested_kelvin'],3200)
+        self.assertTrue(all(v['elm']['steps'][1:]==rest for v in self.lamp.writes))
+        self.assertTrue(all('state' not in v for v in self.lamp.writes[1:]))
+        self.assertEqual(len(self.lamp.writes),9)
+
+    async def test_white_order_from_options_preserves_calibration(self):
+        await self.ready()
+        await self.main.async_set_segments([[15,20,35]] * 7)
+        opt = self.flow_mod.WizSegmentsConfigFlow.async_get_options_flow(self.entry)
+        opt.config_entry, opt.hass = self.entry, self.hass
+        data = dict(self.entry.options, white_order='cold_warm')
+        result = await opt.async_step_init(data)
+        self.hass.config_entries.async_update_entry(self.entry, options=result['data'])
+        await self.flush_updates()
+        self.assertEqual(self.reloads,[])
+        self.assertEqual(len(self.lamp.writes),1)
+        self.assertEqual(self.numbers['warm_white']._attr_native_value,10)
+        self.assertEqual(self.numbers['cold_white']._attr_native_value,255)
+        self.assertEqual(self.ctrl.appearance.whites,(255,10))
+        await self.segment.async_turn_on(rgbww_color=(0,23,45,18,208))
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][1:6],[0,23,45,18,208])
+        self.assertEqual(self.segment.rgbww_color,(0,23,45,18,208))
+        await self.segment.async_turn_on(color_temp_kelvin=const.MIN_KELVIN)
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][1:6],[0,0,0,0,255])
+        await self.main.async_set_appearance(first_mode='white',white_1=255,white_2=10)
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0],list(const.FIXED_WHITE))
+        bad = await opt.async_step_init(dict(data,white_order='wrong'))
+        self.assertEqual(bad['errors'],{'base':'invalid_appearance'})
+
+    async def test_live_switch_gradient_segment_off_on_and_no_recorder_flood(self):
+        await self.ready()
+        first, main = self.segment, self.main
+        go, done = asyncio.Queue(), asyncio.Queue()
+        async def tick(_when):
+            done.put_nowait(None)
+            await go.get()
+        self.ctrl._wait_next = tick
+        await main.async_start_gradient(speed=10,spacing=15)
+        await asyncio.wait_for(done.get(),2)
+        worker = self.ctrl._task
+        async def step():
+            go.put_nowait(None)
+            await asyncio.wait_for(done.get(),2)
+            self.assertIs(worker,self.ctrl._task)
+            row = self.lamp.writes[-1]
+            self.assertNotIn('state',row)
+            self.assertEqual(row['sceneId'],256)
+            return row['elm']['steps'][0]
+        await first.async_turn_on(brightness=153,rgb_color=[24,25,26])
+        self.assertEqual(len(self.lamp.writes),1)
+        self.assertEqual((await step())[1:8],[24,25,26,0,0,0,60])
+        await first.async_turn_off()
+        self.assertFalse(first.is_on)
+        self.assertTrue(main.is_on)
+        self.assertEqual(self.numbers['first_brightness']._attr_native_value,0)
+        self.assertEqual((await step())[7],0)
+        await first.async_turn_on()
+        self.assertEqual(first.brightness,153)
+        self.assertEqual((await step())[7],60)
+        await first.async_turn_on(color_temp_kelvin=const.MAX_KELVIN)
+        self.assertEqual((await step())[1:8],[0,0,0,0,255,0,60])
+        await first.async_turn_on(rgbww_color=(1,2,3,4,5))
+        self.assertEqual((await step())[1:8],[1,2,3,5,4,0,60])
+        await self.mode.async_select_option('gradient')
+        await self.flush_updates()
+        snapshot = (first.writes,main.writes,len(self.changes))
+        for _ in range(30):
+            frame = await step()
+            self.assertEqual(first.rgb_color,tuple(frame[1:4]))
+        self.assertEqual(len(self.lamp.writes),36)
+        self.assertEqual(snapshot,(first.writes,main.writes,len(self.changes)))
+        self.assertEqual(self.reloads,[])
+        await first.async_turn_on(brightness=0)
+        self.assertEqual((await step())[7],0)
+        self.assertTrue(self.lamp.state)
+        self.assertEqual(main.effect,'colorloop')
+        from wiz_unit.frames import rainbow
+        for index, data in enumerate(self.lamp.writes):
+            self.assertEqual([tuple(r[1:4]) for r in data['elm']['steps'][1:]],rainbow(-10*index,8,15))
+            self.assertEqual([r[7] for r in data['elm']['steps'][1:]],[100]*7)
+        await main.async_stop_gradient()
+        self.assertTrue(worker.done())
+        before = self.lamp.writes[-1]['elm']['steps'][1:]
+        await first.async_turn_on(rgb_color=[157,0,45])
+        self.assertFalse(self.ctrl.running)
+        self.assertEqual(before,self.lamp.writes[-1]['elm']['steps'][1:])
+        self.assertEqual(first.brightness,153)
+
+    async def test_restore_mixed_color_level_and_mapping_across_restart(self):
+        self.entry.options['appearance']={'first_mode':'white','first_brightness':43,
+                                          'white_1':102,'white_2':5,'rest_brightness':74,
+                                          'master_brightness':60,'first_rgb':[16,19,28]}
+        await self.ready()
+        self.assertEqual(self.ctrl.appearance.whites,(102,5))
+        await self.ctrl.set_appearance(white_order='cold_warm')
+        await self.segment.async_turn_on(rgbww_color=(9,19,29,39,49))
+        await self.segment.async_turn_off()
+        await self.flush_updates()
+        self.assertEqual(self.entry.options['appearance']['last_first_brightness'],43)
+        self.assertEqual(self.entry.options['appearance']['first_brightness'],0)
+        await self.integration.async_unload_entry(self.hass,self.entry)
+        for cancel in self.unload:
+            cancel()
+        self.unload.clear()
+        self.entities.clear()
+        writes = len(self.lamp.writes)
+        await self.ready()
+        self.assertEqual(len(self.lamp.writes),writes)
+        self.assertIsNone(self.segment.is_on)
+        self.assertIsNone(self.segment.color_mode)
+        self.assertIsNone(self.segment.rgbww_color)
+        with self.assertRaisesRegex(ValidationError, 'Hauptlicht'):
+            await self.segment.async_turn_on()
+        self.assertEqual(len(self.lamp.writes),writes)
+        await self.main.async_set_segments([[0,1,5]]*7)
+        self.assertFalse(self.segment.is_on)
+        await self.segment.async_turn_on()
+        self.assertTrue(self.segment.is_on)
+        self.assertEqual(self.ctrl.appearance.first_brightness,43)
+        self.assertEqual(self.segment.rgbww_color,(9,19,29,39,49))
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][1:8],[9,19,29,39,49,0,26])
+
+    async def test_errors_are_non_mutating_and_availability_is_shared(self):
+        await self.ready()
+        bad_commands=[{'rgb_color':(1,2)}, {'rgbww_color':[1,2,3,4]}, {'brightness':True},
+                      {'brightness':-1}, {'brightness':256}, {'color_temp_kelvin':-1},
+                      {'color_temp_kelvin':4000,'rgb_color':[23,45,67]}]
+        for args in bad_commands:
+            with self.subTest(args=args),self.assertRaises(ValidationError):
+                await self.segment.async_turn_on(**args)
+        for invalid in (False, -1, 256, 20.5):
+            with self.assertRaises(ValidationError):
+                await self.numbers['warm_white'].async_set_native_value(invalid)
+        self.assertEqual(self.changes,[])
+        self.assertEqual(self.lamp.writes,[])
+        self.lamp.reject.add('setPilot')
+        with self.assertRaises(HAError):
+            await self.segment.async_turn_on(rgb_color=(10,12,255))
+        self.assertFalse(self.main.available)
+        self.assertFalse(self.segment.available)
+        self.assertEqual(self.changes,[])
+        self.lamp.reject.clear()
+        await self.main.async_update()
+        self.assertTrue(self.segment.available)
+        self.assertFalse(self.segment.is_on)
 
 
 class HAWithVoluptuousStub(HAContract):

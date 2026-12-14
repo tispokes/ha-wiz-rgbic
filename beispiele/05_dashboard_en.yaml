@@ -1,21 +1,78 @@
 # Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
-# Manual dashboard card. Check your entity IDs before saving.
+# Dashboard > Add card > Manual. Check the IDs on your Home Assistant device page.
+# Built-in cards only. Tap the tile text for light controls or the icon to toggle segment 1.
 type: vertical-stack
 cards:
+- type: conditional
+  conditions:
+  - condition: state
+    entity: light.wiz_rgbic_abc123_segment_1
+    state: unknown
+  card:
+    type: markdown
+    content: '**Unknown pattern.** The string is on, but its segment colors cannot be read back. Tap
+      **Start** below to take control of the pattern.'
+- type: tile
+  entity: light.wiz_rgbic_abc123_segment_1
+  name: Segment 1
+  tap_action:
+    action: more-info
+  icon_tap_action:
+    action: toggle
+  features:
+  - type: light-brightness
+  - type: light-color-temp
+- type: entities
+  show_header_toggle: false
+  entities:
+  - entity: number.wiz_rgbic_abc123_segment_1_warm_white
+    name: Warm white
+  - entity: number.wiz_rgbic_abc123_segment_1_cold_white
+    name: Cold white
+  - entity: select.wiz_rgbic_abc123_first_segment
+    name: Segment 1 mode
+- type: horizontal-stack
+  cards:
+  - type: button
+    entity: light.wiz_rgbic_abc123_segment_1
+    name: Color wheel
+    icon: mdi:palette
+    tap_action:
+      action: more-info
+  - type: button
+    name: Restore white
+    icon: mdi:white-balance-sunny
+    tap_action:
+      action: perform-action
+      perform_action: wiz_segments.set_appearance
+      target:
+        entity_id: light.wiz_rgbic_abc123
+      data:
+        first_mode: white
+        white_1: 255
+        white_2: 10
+  - type: button
+    name: Follow loop
+    icon: mdi:rotate-right
+    tap_action:
+      action: perform-action
+      perform_action: wiz_segments.set_appearance
+      target:
+        entity_id: light.wiz_rgbic_abc123
+      data:
+        first_mode: gradient
 - type: entities
   title: WiZ Fairy Lights
   show_header_toggle: false
   entities:
   - entity: light.wiz_rgbic_abc123
-    name: Light string
-  - entity: select.wiz_rgbic_abc123_first_segment
-    name: Segment 1
+    name: Entire string
+  - entity: number.wiz_rgbic_abc123_master_brightness
+    name: Master brightness
   - entity: number.wiz_rgbic_abc123_first_brightness
     name: Segment 1 brightness
   - entity: number.wiz_rgbic_abc123_rest_brightness
     name: Brightness from segment 2
-  - entity: number.wiz_rgbic_abc123_master_brightness
-    name: Master brightness
   - type: divider
   - entity: number.wiz_rgbic_abc123_speed
     name: Speed
@@ -42,7 +99,7 @@ cards:
       target:
         entity_id: light.wiz_rgbic_abc123
   - type: button
-    name: Turn off
+    name: String off
     icon: mdi:power
     tap_action:
       action: perform-action

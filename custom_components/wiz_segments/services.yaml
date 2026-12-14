@@ -1,10 +1,12 @@
 start_gradient:
   name: Start gradient
-  description: Run one color loop. Omitted parameters keep their current values.
+  description: Target the main light. Run one color loop. Omitted parameters keep their current values.
   target:
     entity:
       integration: wiz_segments
       domain: light
+      supported_features:
+      - light.LightEntityFeature.EFFECT
   fields:
     speed:
       name: Speed
@@ -41,8 +43,8 @@ start_gradient:
           mode: slider
     first_mode:
       name: First segment
-      description: Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow
-        gradient takes its first color from the list.
+      description: Fixed color (white, RGB or RGB + white) or Follow gradient. Only Follow gradient starts a static
+        color list at segment 1.
       example: white
       selector:
         select:
@@ -50,6 +52,7 @@ start_gradient:
           - white
           - rgb
           - gradient
+          - rgbww
           translation_key: first_mode
           mode: dropdown
     first_rgb:
@@ -93,23 +96,28 @@ start_gradient:
           mode: slider
 stop_gradient:
   name: Stop gradient
-  description: Stop movement and keep the last frame.
+  description: Target the main light. Stop movement and keep the last frame.
   target:
     entity:
       integration: wiz_segments
       domain: light
+      supported_features:
+      - light.LightEntityFeature.EFFECT
 set_appearance:
   name: Set color and brightness
-  description: Adjust the running effect or last local frame without switching on the light or starting an effect.
+  description: Target the main light. Adjust the running effect or last local frame without switching on the light
+    or starting an effect.
   target:
     entity:
       integration: wiz_segments
       domain: light
+      supported_features:
+      - light.LightEntityFeature.EFFECT
   fields:
     first_mode:
       name: First segment
-      description: Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow
-        gradient takes its first color from the list.
+      description: Fixed color (white, RGB or RGB + white) or Follow gradient. Only Follow gradient starts a static
+        color list at segment 1.
       example: white
       selector:
         select:
@@ -117,6 +125,7 @@ set_appearance:
           - white
           - rgb
           - gradient
+          - rgbww
           translation_key: first_mode
           mode: dropdown
     first_rgb:
@@ -160,7 +169,7 @@ set_appearance:
           mode: slider
     white_1:
       name: White channel 1
-      description: 'Calibrated white: channel at index 4. Original value: 255.'
+      description: 'Raw value at index 4 for White and RGB + white. Calibrated default: 255.'
       example: 255
       selector:
         number:
@@ -170,7 +179,7 @@ set_appearance:
           mode: box
     white_2:
       name: White channel 2
-      description: 'Calibrated white: channel at index 5. Original value: 10.'
+      description: 'Raw value at index 5 for White and RGB + white. Calibrated default: 10.'
       example: 10
       selector:
         number:
@@ -180,11 +189,13 @@ set_appearance:
           mode: box
 set_segments:
   name: Set segment colors
-  description: Stop movement and turn on the static colors.
+  description: Target the main light. Stop movement and turn on the static colors.
   target:
     entity:
       integration: wiz_segments
       domain: light
+      supported_features:
+      - light.LightEntityFeature.EFFECT
   fields:
     colors:
       name: RGB colors
@@ -196,8 +207,8 @@ set_segments:
         object: null
     first_mode:
       name: First segment
-      description: Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow
-        gradient takes its first color from the list.
+      description: Fixed color (white, RGB or RGB + white) or Follow gradient. Only Follow gradient starts a static
+        color list at segment 1.
       example: white
       selector:
         select:
@@ -205,6 +216,7 @@ set_segments:
           - white
           - rgb
           - gradient
+          - rgbww
           translation_key: first_mode
           mode: dropdown
     first_rgb:

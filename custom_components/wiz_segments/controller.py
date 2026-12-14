@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
+from dataclasses import replace
 import logging
 import math
 from typing import Any
@@ -50,6 +51,8 @@ class Controller:
         # Keep the last acknowledged base frame before fixed colors and dimming.
         # Never infer it from getPilot or replay it after a restart.
         self._last_pattern: tuple[RGB, ...] | None = None
+        # Solo mode changes the current frame, not the stored group brightness.
+        self._solo = False
         self._spawn = spawn
         self._task: asyncio.Task[None] | None = None
         self._commands = asyncio.Lock()
@@ -61,12 +64,46 @@ class Controller:
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
 
+    @property
+    def first_is_on(self) -> bool | None:
+        """The string's power state alone cannot tell us whether segment 1 is on."""
+        if not self.on:
+            return False
+        if self._last_pattern is None:
+            return None
+        return self.appearance.first_brightness > 0
+
+    @property
+    def first_rgb_sample(self) -> RGB | None:
+        """Return a local color sample without emitting an HA state change for every frame."""
+        if self._last_pattern is None:
+            return None
+        if self.appearance.include_first:
+            return self._last_pattern[0]
+        return self.appearance.fixed_rgb
+
+    @property
+    def solo(self) -> bool:
+        return self._solo
+
+    def _levels(self, appearance: Appearance) -> tuple[int, int]:
+        first, rest = appearance.levels
+        return first, 0 if self._solo else rest
+
+    @property
+    def effective_levels(self) -> tuple[int, int]:
+        return self._levels(self.appearance)
+
+    def _forget_pattern(self) -> None:
+        self._last_pattern = None
+        self._solo = False
+
     def listen(self, callback: Callable[[], None]) -> Callable[[], None]:
         self._listeners.add(callback)
         return lambda: self._listeners.discard(callback)
 
     def _publish(self) -> None:
-        # Keep frame colors and phase offsets out of the Home Assistant recorder.
+        # Publish only state and control changes, not individual animation ticks.
         for callback in tuple(self._listeners):
             try:
                 callback()
@@ -99,10 +136,10 @@ class Controller:
         self.on = state.on
         self.available = True
         if not state.on or state.scene not in (None, SLOT):
-            self._last_pattern = None
+            self._forget_pattern()
 
     def _lost(self) -> None:
-        self._last_pattern = None
+        self._forget_pattern()
         self.available = False
 
     def _background(self, phase: int, spacing: int) -> tuple[RGB, ...]:
@@ -112,10 +149,13 @@ class Controller:
 
     async def _paint(
         self, pattern: tuple[RGB, ...], appearance: Appearance, *, activate: bool,
+        solo: bool = False,
     ) -> None:
         visible = pattern if appearance.include_first else pattern[1:]
-        await self.link.write_colors(visible, activate=activate, appearance=appearance)
+        output = replace(appearance, rest_brightness=0) if solo else appearance
+        await self.link.write_colors(visible, activate=activate, appearance=output)
         self._last_pattern = pattern
+        self._solo = solo
 
     async def _apply_locked(self, appearance: Appearance, *, save: bool) -> None:
         if self.appearance == appearance:
@@ -124,8 +164,8 @@ class Controller:
         self._accept(appearance, save=save)
         try:
             # Editing an inactive color only saves the selection.
-            if (old.fixed_rgb, old.whites, old.levels) == (
-                appearance.fixed_rgb, appearance.whites, appearance.levels
+            if (old.fixed_rgb, old.whites, self._levels(old)) == (
+                appearance.fixed_rgb, appearance.whites, self._levels(appearance)
             ):
                 return
             # Apply changes on the next animation frame or redraw a static frame once.
@@ -133,7 +173,7 @@ class Controller:
             if not self.running and self.on and self.available and self._last_pattern is not None:
                 self._observe(await self.link.read(verify=True))
                 if self._last_pattern is not None:
-                    await self._paint(self._last_pattern, appearance, activate=False)
+                    await self._paint(self._last_pattern, appearance, activate=False, solo=self._solo)
         except DeviceError:
             self._lost()
             raise
@@ -145,6 +185,61 @@ class Controller:
         async with self._commands:
             self._check_open()
             await self._apply_locked(self.appearance.updated(changes), save=True)
+
+    async def set_white_channel(self, key: str, value: float) -> None:
+        """Read the other white channel only after acquiring the lock."""
+        async with self._commands:
+            self._check_open()
+            await self._apply_locked(self.appearance.with_white_channel(key, value), save=True)
+
+    async def turn_on_first(self, **settings: Any) -> None:
+        """Turn on the first segment or change only its brightness or color."""
+        async with self._commands:
+            self._check_open()
+            appearance = self.appearance.first_light_on(**settings)
+            if self.running:
+                # Reuse the worker without changing the phase or next frame time.
+                await self._apply_locked(appearance, save=True)
+                return
+            was_on = self.on
+            try:
+                self._observe(await self.link.read(verify=True))
+                if self.on:
+                    if self._last_pattern is None:
+                        raise ValueError(
+                            "Die Farben der übrigen Segmente sind unbekannt. "
+                            "Bitte am Hauptlicht zuerst den Verlauf starten oder ein Standbild setzen."
+                        )
+                    # Reapply even an unchanged color: the loop may have paused before
+                    # its next frame. Never send another power-on command for the string.
+                    await self._paint(self._last_pattern, appearance, activate=False, solo=self._solo)
+                elif was_on:
+                    # A stale color control must not wake a light switched off elsewhere.
+                    raise ValueError(
+                        "Die Kette wurde zwischenzeitlich ausgeschaltet. "
+                        "Zum Einschalten von Segment 1 bitte erneut tippen."
+                    )
+                else:
+                    # Explicit start from off: no previous frame to overwrite and no animation.
+                    # Send black at zero brightness for the remaining segments. In gradient
+                    # mode the first segment shows the initial color, red.
+                    pattern = ((255, 0, 0),) + ((0, 0, 0),) * (self.link.count - 1)
+                    await self._paint(pattern, appearance, activate=True, solo=True)
+                    self.on = True
+                self._accept(appearance)
+            except DeviceError:
+                self._lost()
+                raise
+            finally:
+                self._publish()
+
+    async def turn_off_first(self) -> None:
+        """Darken only segment 1 without stopping the loop or powering off the string."""
+        async with self._commands:
+            self._check_open()
+            if self.first_is_on is True:
+                dark = self.appearance.updated({"first_brightness": 0})
+                await self._apply_locked(dark, save=True)
 
     async def sync_options(self, read_current: Callable[[], Appearance]) -> None:
         """Read the latest HA options after acquiring the lock. Do not write them back."""
@@ -159,14 +254,14 @@ class Controller:
         async with self._commands:
             if self._closed or self.running:
                 return
-            previous = (self.available, self.on)
+            previous = (self.available, self.on, self.first_is_on)
             try:
                 self._observe(await self.link.read(verify=True))
             except DeviceError as err:
                 if self.available:
                     _LOGGER.warning("WiZ nicht erreichbar: %s", err)
                 self._lost()
-            if previous != (self.available, self.on):
+            if previous != (self.available, self.on, self.first_is_on):
                 self._publish()
 
     async def start(self, **changes: Any) -> None:
@@ -233,10 +328,10 @@ class Controller:
                     return
                 self.on = state.on
                 if not state.on:
-                    self._last_pattern = None
+                    self._forget_pattern()
                     return  # Switched off from the app, a remote, or the official integration.
                 if slot_confirmed and state.scene not in (None, SLOT):
-                    self._last_pattern = None
+                    self._forget_pattern()
                     return  # Do not overwrite a mode selected by an external controller.
                 slot_confirmed |= state.scene == SLOT
                 phase = (phase - int(self.values["speed"])) % 360
@@ -258,7 +353,7 @@ class Controller:
             self._lost()
             _LOGGER.warning("WiZ-Verlauf angehalten: %s", err)
         except Exception:
-            self._last_pattern = None
+            self._forget_pattern()
             _LOGGER.exception("Unerwarteter Fehler: WiZ-Verlauf angehalten")
         finally:
             if self._task is asyncio.current_task():
@@ -302,7 +397,7 @@ class Controller:
             await self.link.read(verify=True)
             if pattern is None:
                 await self.link.off()
-                self._last_pattern = None
+                self._forget_pattern()
             else:
                 await self._paint(pattern, appearance, activate=True)
                 self._accept(appearance)
@@ -321,6 +416,6 @@ class Controller:
                 return
             self._closed = True
             await self._cancel()
-            self._last_pattern = None
+            self._forget_pattern()
             self._listeners.clear()
             await self.link.close()

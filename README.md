@@ -5,13 +5,11 @@
 
 # WiZ Fairy Lights – 8-Segment Shifting Color Loop
 
-Control a moving rainbow on your WiZ RGBIC Fairy Lights from Home Assistant. By default, **segment 1 stays white** while the colors travel from segment 2 toward segment 8. You can also give segment 1 a fixed RGB color, include it in the loop, or dim it independently.
+Control a moving rainbow on your WiZ RGBIC Fairy Lights from Home Assistant. By default, **segment 1 stays white** while the colors travel from segment 2 toward segment 8. Use the separate light for segment 1 to pick a color, mix warm and cold white, or turn that segment off without interrupting the other seven.
 
 [Installation](#installation) | [Dashboard card](beispiele/05_dashboard_en.yaml) | [German manual](HANDBUCH.md) | [Changelog](CHANGELOG.md) | [Report an issue](https://github.com/tispokes/ha-wiz-rgbic/issues)
 
-**Historical version 1.1.0.** For a new installation, see the [current version](https://github.com/tispokes/ha-wiz-rgbic).
-
-> **Before you start:** This unofficial integration writes segment patterns to **slot 256 only**. Starting the loop or sending a static pattern can replace anything stored in that slot. Adding the integration only reads the device state. The light does not reliably report individual segment colors, so the previous pattern cannot be backed up automatically.
+> **Before you start:** This unofficial integration writes segment patterns to **slot 256 only**. Starting the loop or sending a static pattern can replace anything stored in that slot. Turning on segment 1 when the string is off also writes a complete frame. Adding the integration only reads the device state. The light does not reliably report individual segment colors, so the previous pattern cannot be backed up automatically.
 
 ## How the loop moves
 
@@ -75,21 +73,50 @@ Use `wiz_segments.stop_gradient` to pause without turning the string off. Use `l
 
 Add a **Manual** card and paste the [English card YAML](beispiele/05_dashboard_en.yaml). A [German card](beispiele/05_dashboard.yaml) is also included. Both use built-in cards only.
 
-Keep segment 1 white (`white`), set a fixed RGB color (`rgb`), or include it in the moving rainbow (`gradient`). The first segment and the remaining segments have separate brightness settings. The master dimmer scales both groups without overwriting either setting.
+The integration exposes **two light entities**. For standard light actions, target the individual entity rather than the entire device.
 
-Use the integration options or call `wiz_segments.set_appearance` on the main light. For example, this sets the first segment to orange at 60% brightness while leaving the other segments alone:
+| Target | Example entity ID | Controls |
+| --- | --- | --- |
+| Main light | `light.wiz_rgbic_abc123` | Whole-string power, master brightness, animation, and static patterns |
+| Segment 1 | `light.wiz_rgbic_abc123_segment_1` | Independent on/off, brightness, RGB, color temperature, and RGBWW |
+
+Tap the **Segment 1** tile label to open Home Assistant's native color wheel, or tap its icon to toggle just that segment. Changing it leaves the animation on segments 2 through 8 in phase. **Follow loop** brings segment 1 back into the current pattern. **Restore white** recalls the reference white channels, 255 and 10, without changing either group's brightness.
+
+### Include all eight segments
+
+To start a full-string rainbow, use the main light:
 
 ```yaml
-action: wiz_segments.set_appearance
+action: wiz_segments.start_gradient
 target:
   entity_id: light.wiz_rgbic_abc123
 data:
-  first_mode: rgb
-  first_rgb: [255, 96, 0]
-  first_brightness: 60
+  first_mode: gradient
 ```
 
-The change takes effect on the next frame of a running loop. When the string is off, the action saves the setting without turning it on.
+The first segment can follow the gradient (`gradient`), use only the white LEDs (`white`), show a fixed color (`rgb`), or combine color and white (`rgbww`). If the loop is already running, changing modes does not restart it.
+
+### Mix RGB and white light
+
+Pick an RGB color, then use the **Warm white** and **Cold white** sliders to add white. Alternatively, send all five channels in one action. Home Assistant expects **red, green, blue, cold white, warm white**, each from 0 to 255.
+
+```yaml
+action: light.turn_on
+target:
+  entity_id: light.wiz_rgbic_abc123_segment_1
+data:
+  rgbww_color: [255, 96, 0, 20, 120]
+  brightness_pct: 60
+```
+
+The color temperature slider mixes only the white channels. Its 2,200 to 6,500 K scale is an approximation. The physical order of the two WiZ white channels is unconfirmed. If the slider works backward, reverse the mapping in the integration options and set the temperature again.
+
+### Power and brightness
+
+- Turning off **Segment 1** sets its brightness to zero. Turning it back on restores its previous nonzero brightness without stopping the loop.
+- Turning on **Segment 1** while the whole string is off lights just the first segment. The rest stay dark until you start a loop or set a static pattern.
+- If the string is already on but segment 1 shows **Unknown**, start the loop or set a static pattern once. The integration will not guess the other segments' colors.
+- The master dimmer scales both groups. For example, 60% on segment 1 and 50% on the master give 30% output without changing the stored 60% setting.
 
 ## Static colors
 

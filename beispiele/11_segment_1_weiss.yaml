@@ -1,0 +1,7 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Approximate color temperature. No RGB output; brightness remains independent.
+action: light.turn_on
+target:
+  entity_id: light.wiz_rgbic_abc123_segment_1
+data:
+  color_temp_kelvin: 3200

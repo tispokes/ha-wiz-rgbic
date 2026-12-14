@@ -1,4 +1,4 @@
-"""Let the first segment display white, a fixed RGB color, or the gradient."""
+"""Let segment 1 display white, RGB, RGB with white, or the gradient."""
 
 from __future__ import annotations
 
