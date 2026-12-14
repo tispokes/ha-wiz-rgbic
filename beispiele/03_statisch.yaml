@@ -1,0 +1,14 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+action: wiz_segments.set_segments
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  # Segment 1 stays white. The color list starts at segment 2.
+  colors:
+    - [255, 0, 0]
+    - [255, 96, 0]
+    - [255, 200, 0]
+    - [0, 255, 0]
+    - [0, 210, 255]
+    - [0, 0, 255]
+    - [180, 0, 255]

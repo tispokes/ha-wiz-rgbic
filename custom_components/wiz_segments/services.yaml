@@ -1,0 +1,63 @@
+start_gradient:
+  name: Start gradient
+  description: Run one color loop. Omitted parameters keep their current values.
+  target:
+    entity:
+      integration: wiz_segments
+      domain: light
+  fields:
+    speed:
+      name: Speed
+      description: Degrees per frame, from the second toward the last segment.
+      example: 10
+      selector:
+        number:
+          min: 1
+          max: 60
+          step: 1
+          unit_of_measurement: °
+          mode: slider
+    spacing:
+      name: Color spacing
+      description: Hue difference in degrees between adjacent segments.
+      example: 15
+      selector:
+        number:
+          min: 1
+          max: 120
+          step: 1
+          unit_of_measurement: °
+          mode: slider
+    interval:
+      name: Frame interval
+      description: Seconds between frames.
+      example: 0.5
+      selector:
+        number:
+          min: 0.25
+          max: 5
+          step: 0.05
+          unit_of_measurement: s
+          mode: slider
+stop_gradient:
+  name: Stop gradient
+  description: Stop movement and keep the last frame.
+  target:
+    entity:
+      integration: wiz_segments
+      domain: light
+set_segments:
+  name: Set segment colors
+  description: Stop movement and display the static colors. Segment 1 stays white.
+  target:
+    entity:
+      integration: wiz_segments
+      domain: light
+  fields:
+    colors:
+      name: RGB colors starting at segment 2
+      description: One list of three integers (0 to 255) per color segment. Use seven entries for eight segments.
+      required: true
+      example: '[[255, 0, 0], [255, 96, 0], [255, 200, 0], [0, 255, 0], [0, 210, 255], [0, 0, 255], [180, 0, 255]]'
+      selector:
+        object: null

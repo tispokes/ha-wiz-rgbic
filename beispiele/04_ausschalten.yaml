@@ -1,0 +1,4 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+action: light.turn_off
+target:
+  entity_id: light.wiz_rgbic_abc123

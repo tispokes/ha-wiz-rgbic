@@ -1,0 +1,110 @@
+{
+  "title": "WiZ Fairy Lights – 8-Segment Shifting Color Loop",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up WiZ RGBIC",
+        "description": "Setup reads the device state without turning on the light.",
+        "data": {
+          "host": "WiZ light IP address",
+          "segment_count": "Number of segments",
+          "profile": "pywizlight profile"
+        },
+        "data_description": {
+          "segment_count": "Use 8 for the 20 m fairy lights. The first segment stays white.",
+          "profile": "PR #220 is included. Additional reviewed profiles can be installed locally."
+        }
+      },
+      "reconfigure": {
+        "title": "Change IP address",
+        "description": "The new address must belong to the same light.",
+        "data": {
+          "host": "WiZ light IP address"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Enter the local IPv4 address without http:// or a port.",
+      "invalid_count": "Enter a whole number between 2 and 12.",
+      "bad_profile": "Missing, modified, or incompatible library profile. Select the bundled profile or check the log.",
+      "cannot_connect": "No valid response. Check the address, WiZ local communication and UDP port 38899.",
+      "wrong_device": "A different light responded. The settings have not changed."
+    },
+    "abort": {
+      "already_configured": "This light is already configured. Reconfigure it to change the address.",
+      "reconfigure_successful": "New address saved.",
+      "unique_id_mismatch": "The MAC address does not match this light.",
+      "no_profiles": "No library profile found. Copy the entire integration folder, including _vendor."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Segments and library",
+        "description": "Changing these settings reloads the entry and stops the effect. No code is downloaded.",
+        "data": {
+          "segment_count": "Number of segments",
+          "profile": "pywizlight profile"
+        },
+        "data_description": {
+          "segment_count": "Use 8 for the 20 m fairy lights. The first segment stays white.",
+          "profile": "PR #220 is included. Additional reviewed profiles can be installed locally."
+        }
+      }
+    },
+    "error": {
+      "bad_profile": "Missing, modified, or incompatible library profile. Select the bundled profile or check the log.",
+      "invalid_count": "Enter a whole number between 2 and 12."
+    },
+    "abort": {
+      "no_profiles": "No library profile found. Copy the entire integration folder, including _vendor."
+    }
+  },
+  "entity": {
+    "number": {
+      "speed": {
+        "name": "Speed"
+      },
+      "spacing": {
+        "name": "Spacing"
+      },
+      "interval": {
+        "name": "Interval"
+      }
+    }
+  },
+  "services": {
+    "start_gradient": {
+      "name": "Start gradient",
+      "description": "Run one color loop. Omitted parameters keep their current values.",
+      "fields": {
+        "speed": {
+          "name": "Speed",
+          "description": "Degrees per frame, from the second toward the last segment."
+        },
+        "spacing": {
+          "name": "Color spacing",
+          "description": "Hue difference in degrees between adjacent segments."
+        },
+        "interval": {
+          "name": "Frame interval",
+          "description": "Seconds between frames."
+        }
+      }
+    },
+    "stop_gradient": {
+      "name": "Stop gradient",
+      "description": "Stop movement and keep the last frame."
+    },
+    "set_segments": {
+      "name": "Set segment colors",
+      "description": "Stop movement and display the static colors. Segment 1 stays white.",
+      "fields": {
+        "colors": {
+          "name": "RGB colors starting at segment 2",
+          "description": "One list of three integers (0 to 255) per color segment. Use seven entries for eight segments."
+        }
+      }
+    }
+  }
+}

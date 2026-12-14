@@ -1,0 +1,110 @@
+{
+  "title": "WiZ Fairy Lights – 8-Segment Shifting Color Loop",
+  "config": {
+    "step": {
+      "user": {
+        "title": "WiZ RGBIC einrichten",
+        "description": "Die Einrichtung liest nur den Gerätestatus. Sie schaltet die Lampe nicht ein.",
+        "data": {
+          "host": "IP-Adresse der WiZ-Lampe",
+          "segment_count": "Anzahl der Segmente",
+          "profile": "pywizlight-Profil"
+        },
+        "data_description": {
+          "segment_count": "Bei den 20-m-Fairy-Lights: 8. Das erste Segment ist fest weiß.",
+          "profile": "PR #220 ist mitgeliefert. Weitere geprüfte Profile lassen sich lokal hinzufügen."
+        }
+      },
+      "reconfigure": {
+        "title": "IP-Adresse ändern",
+        "description": "Die neue Adresse muss zur selben MAC-Adresse gehören.",
+        "data": {
+          "host": "IP-Adresse der WiZ-Lampe"
+        }
+      }
+    },
+    "error": {
+      "invalid_host": "Gib die lokale IPv4-Adresse der Lampe ein, ohne http:// und ohne Port.",
+      "invalid_count": "Gib eine ganze Zahl zwischen 2 und 12 ein.",
+      "bad_profile": "Das Profil fehlt, ist verändert oder unterstützt die Segment-API nicht. Wähle das mitgelieferte Profil oder prüfe das Protokoll.",
+      "cannot_connect": "Keine gültige Antwort. Prüfe die IP-Adresse, die lokale Kommunikation in WiZ und UDP-Port 38899.",
+      "wrong_device": "An der neuen Adresse meldet sich eine andere Lampe. Die bisherige Einstellung bleibt erhalten."
+    },
+    "abort": {
+      "already_configured": "Diese Lampe ist schon eingerichtet. Bei einer neuen IP-Adresse nutze die Neukonfiguration.",
+      "reconfigure_successful": "Die neue Adresse wurde gespeichert.",
+      "unique_id_mismatch": "Die MAC-Adresse gehört nicht zu dieser Lampe.",
+      "no_profiles": "Kein Bibliotheksprofil gefunden. Kopiere den gesamten Integrationsordner einschließlich _vendor."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Segmente und Bibliothek",
+        "description": "Bei Änderungen wird der Eintrag neu geladen. Ein laufender Farbverlauf endet. Es wird kein Code aus dem Internet geladen.",
+        "data": {
+          "segment_count": "Anzahl der Segmente",
+          "profile": "pywizlight-Profil"
+        },
+        "data_description": {
+          "segment_count": "Bei den 20-m-Fairy-Lights: 8. Das erste Segment ist fest weiß.",
+          "profile": "PR #220 ist mitgeliefert. Weitere geprüfte Profile lassen sich lokal hinzufügen."
+        }
+      }
+    },
+    "error": {
+      "bad_profile": "Das Profil fehlt, ist verändert oder unterstützt die Segment-API nicht. Wähle das mitgelieferte Profil oder prüfe das Protokoll.",
+      "invalid_count": "Gib eine ganze Zahl zwischen 2 und 12 ein."
+    },
+    "abort": {
+      "no_profiles": "Kein Bibliotheksprofil gefunden. Kopiere den gesamten Integrationsordner einschließlich _vendor."
+    }
+  },
+  "entity": {
+    "number": {
+      "speed": {
+        "name": "Geschwindigkeit"
+      },
+      "spacing": {
+        "name": "Farbabstand"
+      },
+      "interval": {
+        "name": "Bildintervall"
+      }
+    }
+  },
+  "services": {
+    "start_gradient": {
+      "name": "Farbverlauf starten",
+      "description": "Startet genau einen Colorloop. Ohne Angaben gelten die aktuellen Reglerwerte.",
+      "fields": {
+        "speed": {
+          "name": "Geschwindigkeit",
+          "description": "Grad pro Bild, Richtung Segment 2 zum letzten Segment."
+        },
+        "spacing": {
+          "name": "Farbabstand",
+          "description": "Grad zwischen den Farbtönen benachbarter Segmente."
+        },
+        "interval": {
+          "name": "Bildintervall",
+          "description": "Sekunden zwischen den Bildern."
+        }
+      }
+    },
+    "stop_gradient": {
+      "name": "Farbverlauf anhalten",
+      "description": "Hält die Bewegung an. Die Lampe bleibt im letzten Zustand."
+    },
+    "set_segments": {
+      "name": "Segmentfarben setzen",
+      "description": "Beendet den Verlauf und schaltet die statischen Farben ein. Segment 1 bleibt fest weiß.",
+      "fields": {
+        "colors": {
+          "name": "RGB-Farben ab Segment 2",
+          "description": "Eine Liste mit je drei ganzen Zahlen (0 bis 255) pro farbigem Segment. Bei 8 Segmenten genau 7 Einträge."
+        }
+      }
+    }
+  }
+}

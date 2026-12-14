@@ -1,0 +1,42 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Manual dashboard card. Check your entity IDs before saving.
+type: vertical-stack
+cards:
+  - type: entities
+    title: WiZ Fairy Lights
+    show_header_toggle: false
+    entities:
+      - entity: light.wiz_rgbic_abc123
+        name: Lichterkette
+      - entity: number.wiz_rgbic_abc123_speed
+        name: Geschwindigkeit
+      - entity: number.wiz_rgbic_abc123_spacing
+        name: Farbabstand
+      - entity: number.wiz_rgbic_abc123_interval
+        name: Bildintervall
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Start
+        icon: mdi:play
+        tap_action:
+          action: perform-action
+          perform_action: wiz_segments.start_gradient
+          target:
+            entity_id: light.wiz_rgbic_abc123
+      - type: button
+        name: Anhalten
+        icon: mdi:pause
+        tap_action:
+          action: perform-action
+          perform_action: wiz_segments.stop_gradient
+          target:
+            entity_id: light.wiz_rgbic_abc123
+      - type: button
+        name: Aus
+        icon: mdi:power
+        tap_action:
+          action: perform-action
+          perform_action: light.turn_off
+          target:
+            entity_id: light.wiz_rgbic_abc123

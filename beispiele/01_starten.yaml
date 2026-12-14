@@ -1,0 +1,8 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+action: wiz_segments.start_gradient
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  speed: 10
+  spacing: 15
+  interval: 0.5

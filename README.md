@@ -1,0 +1,100 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="custom_components/wiz_segments/brand/dark_icon@2x.png">
+  <img align="right" src="custom_components/wiz_segments/brand/icon@2x.png" width="108" height="108" alt="WiZ lettering inside a ring of eight colored segments">
+</picture>
+
+# WiZ Fairy Lights – 8-Segment Shifting Color Loop
+
+Control a moving rainbow on your WiZ RGBIC Fairy Lights from Home Assistant. By default, **segment 1 stays white** while the colors travel from segment 2 toward segment 8. Adjust the speed, hue spacing, or frame interval without restarting the loop.
+
+[Installation](#installation) | [Dashboard card](beispiele/05_dashboard_en.yaml) | [German manual](HANDBUCH.md) | [Changelog](CHANGELOG.md) | [Report an issue](https://github.com/tispokes/ha-wiz-rgbic/issues)
+
+**Historical version 1.0.0.** For a new installation, see the [current version](https://github.com/tispokes/ha-wiz-rgbic).
+
+> **Before you start:** This unofficial integration writes segment patterns to **slot 256 only**. Starting the loop or sending a static pattern can replace anything stored in that slot. Adding the integration only reads the device state. The light does not reliably report individual segment colors, so the previous pattern cannot be backed up automatically.
+
+## How the loop moves
+
+The animated segments start 15 degrees apart on the hue wheel. Every half second, Home Assistant subtracts 10 degrees from each hue. This moves the colors toward the higher segment numbers. With these defaults, red travels from segment 2 to segment 8 in about 4.5 seconds and the pattern repeats every 18 seconds.
+
+Home Assistant generates the frames locally. The string does not run the animation on its own. You can pause the loop to keep the last frame on display.
+
+## Requirements
+
+- **Reference device:** WiZ RGBIC Fairy Lights, 20 m, eight addressable segments. The reference module is `ESP25_MHORGB_01`, firmware `1.39.4`. Other models and firmware versions are unverified.
+- **Home Assistant Core:** targets 2025.11 or later. The light needs local communication enabled and must be reachable from Home Assistant over UDP port `38899`.
+- **One active controller:** the built-in WiZ integration can stay installed. Pause other scripts or automations that send color commands to the same string.
+
+## Installation
+
+### Marketplace or HACS
+
+Copy the **repository URL**, not a link to a release or ZIP file:
+
+```text
+https://github.com/tispokes/ha-wiz-rgbic
+```
+
+- **Home Assistant 2026.11 and later:** Open [Settings > Marketplace](https://www.home-assistant.io/integrations/marketplace/), choose **Add from link**, connect GitHub if prompted, and paste the URL. Select **Integration** if asked, then install the project.
+- **Earlier versions with HACS:** Open [HACS > Custom repositories](https://www.hacs.xyz/docs/faq/custom_repositories/) from the three-dot menu. Add the URL as an **Integration**, then find **WiZ Fairy Lights** in HACS and download it.
+
+Follow any restart prompt. For updates, back up your configuration and any custom library profiles first. Do not manage a second manual copy of the same integration.
+
+### Manual installation
+
+1. Download **Source code (zip)** from [Releases](https://github.com/tispokes/ha-wiz-rgbic/releases) or select a [tag](https://github.com/tispokes/ha-wiz-rgbic/tags).
+2. Extract the archive. Copy only `custom_components/wiz_segments` into your Home Assistant configuration directory, including `_vendor`, `brand`, and `translations`.
+3. Check that the resulting path is `custom_components/wiz_segments/manifest.json` relative to your configuration directory. Restart Home Assistant. No `configuration.yaml` entry is required.
+
+## First run
+
+1. Go to **Settings > Devices & services > Add integration** and search for **WiZ Fairy Lights**.
+2. Enter the string's local IPv4 address. For the reference string, select **8** segments and keep the bundled **pywizlight PR #220** profile.
+3. Open the new device and note its entity IDs. Replace the example IDs containing `abc123` throughout the YAML, including button targets. Use the light created by `wiz_segments`, not the built-in WiZ light.
+4. Select the `colorloop` effect on the main light, or run this action in **Developer tools > Actions**:
+
+```yaml
+action: wiz_segments.start_gradient
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  speed: 10
+  spacing: 15
+  interval: 0.5
+```
+
+| Control | Default | What it changes |
+| --- | --- | --- |
+| `speed` | 10 | Hue shift per frame in degrees. A larger step moves the colors faster. |
+| `spacing` | 15 | Hue difference in degrees between adjacent segments. |
+| `interval` | 0.5 | Seconds between frame starts. A shorter interval sends more packets. |
+
+Use `wiz_segments.stop_gradient` to pause without turning the string off. Use `light.turn_off` on the **main light** to stop the animation and turn off the entire string. A Home Assistant restart does not restart the animation.
+
+## Dashboard
+
+Add a **Manual** card and paste the [English card YAML](beispiele/05_dashboard_en.yaml). A [German card](beispiele/05_dashboard.yaml) is also included. Both use built-in cards only.
+
+The main light starts and stops the string. The dashboard also has controls for speed, color spacing, and frame interval. Segment 1 stays at the reference white mix while the other seven segments cycle through the rainbow.
+
+## Static colors
+
+Use `wiz_segments.set_segments` on the main light to replace the loop with a static pattern. The first segment is fixed to white. Send [seven RGB triplets](beispiele/03_statisch.yaml) for segments 2 through 8.
+
+## Development and support
+
+Run the [offline tests](tests/) from the repository root with Python 3.13:
+
+```bash
+python -B -Werror -m unittest discover -s tests -v
+```
+
+The tests use the bundled WiZ library to build and serialize messages. They simulate UDP transport, light responses, and Home Assistant interfaces. They do not replace a test on real hardware and a running Home Assistant instance.
+
+When [reporting an issue](https://github.com/tispokes/ha-wiz-rgbic/issues), include the model, firmware, Home Assistant version, integration version, and steps to reproduce. Remove IP addresses, MAC addresses, personal entity names, and credentials from logs.
+
+## License and attribution
+
+The original project files are available under the [MIT License](LICENSE). The bundled copy of [pywizlight PR #220](https://github.com/sbidy/pywizlight/pull/220) retains its own MIT license. See [third-party notices](THIRD_PARTY.md).
+
+This independent community project is not affiliated with or endorsed by WiZ or the Home Assistant project.

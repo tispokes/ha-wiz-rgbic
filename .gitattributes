@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+# Profile verification requires the exact bytes shipped with the library.
+custom_components/wiz_segments/_vendor/** -text

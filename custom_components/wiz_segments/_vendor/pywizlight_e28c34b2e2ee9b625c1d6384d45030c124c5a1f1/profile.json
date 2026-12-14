@@ -1,0 +1,88 @@
+{
+  "base": "sbidy/pywizlight",
+  "format": 1,
+  "git_blobs": {
+    "LICENSE": [
+      1070,
+      "52d1324957d641bf359821a5ca18238045e546cf"
+    ],
+    "__init__.py": [
+      296,
+      "ed0d9ca51c9d6a3ded488d291573dd65d8483571"
+    ],
+    "_version.py": [
+      43,
+      "3c1f034b021d2d8f4712d29e2f206f280a6bf9c8"
+    ],
+    "bulb.py": [
+      46127,
+      "48bd7446838f4507b618be29be997b50eb95f4eb"
+    ],
+    "bulblibrary.py": [
+      7033,
+      "4c771c73cd0ad89d74f78889f27231a78e98fbb7"
+    ],
+    "discovery.py": [
+      3810,
+      "b43538122ae14066ac4f53e93f4e52ccd70faaec"
+    ],
+    "exceptions.py": [
+      564,
+      "832f5337f059f4725d41bf1a788d7fb4cf6a4d14"
+    ],
+    "models.py": [
+      662,
+      "78e5d7b3d36cec8e0ff631cad0ed36162a311ac6"
+    ],
+    "protocol.py": [
+      1045,
+      "b850c27ca64085895ca97f699cf11c54af6ee191"
+    ],
+    "push_manager.py": [
+      5063,
+      "4b964988d69d3b4cab4cfb4e609d7968d54b5221"
+    ],
+    "rgbcw.py": [
+      10040,
+      "7dbf103a82499301e1558b57ffd85a6f87f5f711"
+    ],
+    "scenes.py": [
+      1946,
+      "b28bc2419b7284a79f3bb4dddc4a1f6b34132afb"
+    ],
+    "segments.py": [
+      2896,
+      "4be963d3ee68a5913982f62f313fd2d097324223"
+    ],
+    "utils.py": [
+      3102,
+      "98a8413d95d45f2e403b5ff84f00490d4d119fa6"
+    ],
+    "vec.py": [
+      1705,
+      "1ba40f54679b3feaf550b201c56bffb0d933423f"
+    ]
+  },
+  "pr": 220,
+  "ref": "rgbic-segments",
+  "repository": "davkutalek/pywizlight",
+  "sha": "e28c34b2e2ee9b625c1d6384d45030c124c5a1f1",
+  "sha256": {
+    "LICENSE": "ad080faa2946a8b7411e3b0f3046ea71e50cd5d7a211680d40cafc93a6df855d",
+    "__init__.py": "4ef8931dbcfc0a06e809cd028c3e63788463daa9e61e974c6b0e1508ef33114f",
+    "_version.py": "f0d1d3d0e5e78ef84c291cd6e025ee83d5624897bb066635658d8730fea13a67",
+    "bulb.py": "251455bac9a7862614ffe5ea905de668806b230e628093eeb72ae830d3e8db6e",
+    "bulblibrary.py": "03e86e4dfb3281ccc1919ccc958ab4a698cfd02811892d89fdd1cb8fb5e1fa7c",
+    "discovery.py": "e68413ec734371b5a4bd5d6f8b2dc96bace18ae663aec04d00fc41522a5fb2c4",
+    "exceptions.py": "00f685f7a6666c2e43f716bff69c9eb781a09f4fddcf7b392fb153ae5498efad",
+    "models.py": "9bd6fad4112fe2985d5d4b605fd25097f33832d06fddba0978b1a3b0e73f3ea2",
+    "protocol.py": "b7ea57ecffc1f7aa71328d40c082c412ec33ff9ff658d9e3169d90de44fbd931",
+    "push_manager.py": "3cbe81b07bc4b57c23f6986ce936813bbd6f0f1a9ab4ad503eeeec3eb3e3ad5e",
+    "rgbcw.py": "961450c16a4147cfd151f18d9a4e586e361d1317bbf2df2dc63f0ccbdc7134c8",
+    "scenes.py": "9f25e23c4bfca14aacfd1ce7ba5d5d6cb89443d16cfe93d71b4549ec6abdbb8d",
+    "segments.py": "6366f6eabac5c502060b62011368b1d17594a293142a4187b8bb983bcc3133fb",
+    "utils.py": "465305b4d55bc57de4362490750d2f9d12bc693fbfef51c43551bcafbe0551dc",
+    "vec.py": "286a104fddc6a4481dc9eaf4f49817fc915c067ffb0942c18a997b1f23908a6f"
+  },
+  "slot": 256
+}
