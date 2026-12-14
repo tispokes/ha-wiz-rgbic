@@ -1,4 +1,4 @@
-# WiZ Fairy Lights – 8-Segment Shifting Color Loop · Version 1.2.0
+# WiZ Fairy Lights – 8-Segment Shifting Color Loop · Version 1.2.1
 
 > **Beispielwerte:** `abc123` und `ABC123` sind fiktive Kennungen. Ersetze alle Entitäts-IDs durch die deiner eigenen Installation. Zur [Installation per Repository-Link](README.md).
 
@@ -14,7 +14,9 @@ Wähle bei den normalen Lichtaktionen die jeweilige **Entität**, nicht pauschal
 
 **Ausschließlich Slot 256.** Die Einrichtung und ein HA-Neustart lesen nur den Zustand. Start, Standbild und bewusstes Einschalten von Segment 1 aus dem ausgeschalteten Zustand schreiben ein vollständiges Bild in diesen Slot. Eine frühere Belegung kann dabei verloren gehen. Die Einzelfarben lassen sich nicht verlässlich auslesen. Die offizielle Integration und ihre Bibliothek bleiben unverändert.
 
-## Update von 1.0.0 oder 1.1.0
+## Update auf 1.2.1
+
+Wenn du bereits 1.2.0 nutzt, musst du weder die Integration neu einrichten noch dein Dashboard anpassen. Die Lichtsteuerung ist unverändert.
 
 1. Sichere die HA-Konfiguration. Halte den Verlauf an. Beende konkurrierende Sender, falls vorhanden. **Den bestehenden Integrationseintrag nicht löschen.**
 2. Entpacke die ZIP-Datei und kopiere den kompletten Ordner `custom_components/wiz_segments` über `/config/custom_components/wiz_segments/`. Überschreibe die bisherigen Dateien, einschließlich `translations`. Behalte eventuelle eigene Profilordner in `_vendor`.
@@ -240,7 +242,7 @@ Das Werkzeug ist kein universeller Paketmanager. Es erwartet die Modulstruktur d
 
 | Symptom | Nächster Schritt |
 |---|---|
-| Integration fehlt oder es gibt nur ein Licht | Prüfe den Pfad bis `wiz_segments/manifest.json` und die Version 1.2.0. HA vollständig neu starten und die Seite neu laden. Kein verschachtelter ZIP-Ordner. |
+| Integration fehlt oder es gibt nur ein Licht | Prüfe den Pfad bis `wiz_segments/manifest.json` und die Version 1.2.1. HA vollständig neu starten und die Seite neu laden. Kein verschachtelter ZIP-Ordner. |
 | Einrichtung scheitert | Prüfe IP, lokale Kommunikation in WiZ und Erreichbarkeit vom HA-System. |
 | Kein Farbkreis | Prüfe, ob du das **Licht Segment 1** gewählt hast, nicht das Hauptlicht oder die Modusauswahl. Schalte es ein und öffne den Lichtdialog. |
 | Kachel zeigt *Unbekannt* | Ist die Kette an, aber kein eigenes Grundbild bekannt? Einmal **Start** wählen oder ein eigenes Standbild setzen. |

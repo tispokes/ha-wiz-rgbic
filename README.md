@@ -5,6 +5,12 @@
 
 # WiZ Fairy Lights – 8-Segment Shifting Color Loop
 
+> **AI-generated content**
+>
+> The maintainer used **GPT-6.3 Astra** to generate this project's integration code, tests, documentation, examples, and workflows from their specifications, reference scripts, and calibration data. An AI image generator created the project icons.
+>
+> The bundled [pywizlight library](THIRD_PARTY.md#pywizlight) is third-party software and retains its original attribution and MIT license.
+
 Control a moving rainbow on your WiZ RGBIC Fairy Lights from Home Assistant. By default, **segment 1 stays white** while the colors travel from segment 2 toward segment 8. Use the separate light for segment 1 to pick a color, mix warm and cold white, or turn that segment off without interrupting the other seven.
 
 [Installation](#installation) | [Dashboard card](beispiele/05_dashboard_en.yaml) | [German manual](HANDBUCH.md) | [Changelog](CHANGELOG.md) | [Report an issue](https://github.com/tispokes/ha-wiz-rgbic/issues)

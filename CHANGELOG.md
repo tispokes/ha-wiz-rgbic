@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Added an AI disclosure at the top of the README, distinguishing generated content from the maintainer's input and third-party code.
+- No changes to light control, configuration, or dependencies.
+
 ## 1.2.0
 
 - Control segment 1 as a separate light with native RGB, brightness, color temperature, and RGBWW controls.
