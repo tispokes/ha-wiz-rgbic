@@ -11,7 +11,7 @@
           "profile": "pywizlight-Profil"
         },
         "data_description": {
-          "segment_count": "Bei den 20-m-Fairy-Lights: 8. Das erste Segment ist fest weiß.",
+          "segment_count": "Beispiel für die 20-m-Lichterkette: 8 Segmente einschließlich Segment 1.",
           "profile": "PR #220 ist mitgeliefert. Weitere geprüfte Profile lassen sich lokal hinzufügen."
         }
       },
@@ -40,21 +40,36 @@
   "options": {
     "step": {
       "init": {
-        "title": "Segmente und Bibliothek",
-        "description": "Bei Änderungen wird der Eintrag neu geladen. Ein laufender Farbverlauf endet. Es wird kein Code aus dem Internet geladen.",
+        "title": "Farbe und Helligkeit",
+        "description": "Farbe und Helligkeit lassen sich bei laufendem Effekt ändern. Nur ein Wechsel des Profils oder der Segmentzahl lädt den Eintrag neu und stoppt den Effekt.",
         "data": {
           "segment_count": "Anzahl der Segmente",
-          "profile": "pywizlight-Profil"
+          "profile": "pywizlight-Profil",
+          "first_mode": "Segment 1",
+          "first_rgb": "Eigene Farbe für Segment 1",
+          "first_brightness": "Helligkeit Segment 1",
+          "rest_brightness": "Helligkeit ab Segment 2",
+          "master_brightness": "Gesamthelligkeit",
+          "white_1": "Weißkanal 1",
+          "white_2": "Weißkanal 2"
         },
         "data_description": {
-          "segment_count": "Bei den 20-m-Fairy-Lights: 8. Das erste Segment ist fest weiß.",
-          "profile": "PR #220 ist mitgeliefert. Weitere geprüfte Profile lassen sich lokal hinzufügen."
+          "segment_count": "Beispiel für die 20-m-Lichterkette: 8 Segmente einschließlich Segment 1.",
+          "profile": "PR #220 ist mitgeliefert. Weitere geprüfte Profile lassen sich lokal hinzufügen.",
+          "first_mode": "Wähle die Fixfarbe oder lass Segment 1 beim nächsten Bild im Regenbogen mitlaufen.",
+          "first_rgb": "Farbauswahl für den Modus Eigene Farbe. Der gespeicherte Weißton bleibt dabei erhalten.",
+          "first_brightness": "Nur für Segment 1, auch wenn es im Verlauf mitläuft. 0 % blendet es aus.",
+          "rest_brightness": "Für alle übrigen Segmente. 0 % blendet sie aus.",
+          "master_brightness": "Dimmt beide Gruppen gemeinsam. Die getrennten Werte bleiben erhalten. Zum Ausschalten das Licht ausschalten.",
+          "white_1": "Kalibriertes Weiß: erster Kanal (Index 4). Der Ausgangswert ist 255.",
+          "white_2": "Kalibriertes Weiß: zweiter Kanal (Index 5). Der Ausgangswert ist 10."
         }
       }
     },
     "error": {
       "bad_profile": "Das Profil fehlt, ist verändert oder unterstützt die Segment-API nicht. Wähle das mitgelieferte Profil oder prüfe das Protokoll.",
-      "invalid_count": "Gib eine ganze Zahl zwischen 2 und 12 ein."
+      "invalid_count": "Gib eine ganze Zahl zwischen 2 und 12 ein.",
+      "invalid_appearance": "Prüfe Farbmodus, RGB-Farbe, Weißkanäle und ganzzahlige Prozentwerte."
     },
     "abort": {
       "no_profiles": "Kein Bibliotheksprofil gefunden. Kopiere den gesamten Integrationsordner einschließlich _vendor."
@@ -70,6 +85,25 @@
       },
       "interval": {
         "name": "Bildintervall"
+      },
+      "first_brightness": {
+        "name": "Helligkeit Segment 1"
+      },
+      "rest_brightness": {
+        "name": "Helligkeit ab Segment 2"
+      },
+      "master_brightness": {
+        "name": "Gesamthelligkeit"
+      }
+    },
+    "select": {
+      "first_mode": {
+        "name": "Segment 1",
+        "state": {
+          "white": "Kalibriertes Weiß",
+          "rgb": "Eigene Farbe",
+          "gradient": "Im Verlauf"
+        }
       }
     }
   },
@@ -80,7 +114,7 @@
       "fields": {
         "speed": {
           "name": "Geschwindigkeit",
-          "description": "Grad pro Bild, Richtung Segment 2 zum letzten Segment."
+          "description": "Grad pro Bild in Richtung des letzten Segments."
         },
         "spacing": {
           "name": "Farbabstand",
@@ -89,6 +123,26 @@
         "interval": {
           "name": "Bildintervall",
           "description": "Sekunden zwischen den Bildern."
+        },
+        "first_mode": {
+          "name": "Segment 1",
+          "description": "Wähle Weiß, eine eigene Farbe oder den Verlauf. Im Modus „Im Verlauf“ beginnt die statische Farbliste bei Segment 1."
+        },
+        "first_rgb": {
+          "name": "Eigene Farbe für Segment 1",
+          "description": "Wähle die RGB-Farbe. Ohne gleichzeitige Modusangabe wird automatisch Eigene Farbe gewählt."
+        },
+        "first_brightness": {
+          "name": "Helligkeit Segment 1",
+          "description": "Nur für Segment 1, auch wenn es im Verlauf mitläuft. 0 % blendet es aus."
+        },
+        "rest_brightness": {
+          "name": "Helligkeit ab Segment 2",
+          "description": "Für alle übrigen Segmente. 0 % blendet sie aus."
+        },
+        "master_brightness": {
+          "name": "Gesamthelligkeit",
+          "description": "Dimmt beide Gruppen gemeinsam. Die getrennten Werte bleiben erhalten. Zum Ausschalten das Licht ausschalten."
         }
       }
     },
@@ -98,12 +152,75 @@
     },
     "set_segments": {
       "name": "Segmentfarben setzen",
-      "description": "Beendet den Verlauf und schaltet die statischen Farben ein. Segment 1 bleibt fest weiß.",
+      "description": "Hält die Bewegung an und schaltet die gewählten statischen Farben ein.",
       "fields": {
         "colors": {
-          "name": "RGB-Farben ab Segment 2",
-          "description": "Eine Liste mit je drei ganzen Zahlen (0 bis 255) pro farbigem Segment. Bei 8 Segmenten genau 7 Einträge."
+          "name": "RGB-Farben",
+          "description": "Bei acht Segmenten: 7 RGB-Tripel ab Segment 2 bei fixer Farbe, 8 ab Segment 1 im Modus Im Verlauf. Pro Kanal 0 bis 255."
+        },
+        "first_mode": {
+          "name": "Segment 1",
+          "description": "Wähle Weiß, eine eigene Farbe oder den Verlauf. Im Modus „Im Verlauf“ beginnt die statische Farbliste bei Segment 1."
+        },
+        "first_rgb": {
+          "name": "Eigene Farbe für Segment 1",
+          "description": "Wähle die RGB-Farbe. Ohne gleichzeitige Modusangabe wird automatisch Eigene Farbe gewählt."
+        },
+        "first_brightness": {
+          "name": "Helligkeit Segment 1",
+          "description": "Nur für Segment 1, auch wenn es im Verlauf mitläuft. 0 % blendet es aus."
+        },
+        "rest_brightness": {
+          "name": "Helligkeit ab Segment 2",
+          "description": "Für alle übrigen Segmente. 0 % blendet sie aus."
+        },
+        "master_brightness": {
+          "name": "Gesamthelligkeit",
+          "description": "Dimmt beide Gruppen gemeinsam. Die getrennten Werte bleiben erhalten. Zum Ausschalten das Licht ausschalten."
         }
+      }
+    },
+    "set_appearance": {
+      "name": "Farbe und Helligkeit einstellen",
+      "description": "Passt den Verlauf oder das letzte eigene Standbild an, ohne die Lampe oder den Verlauf einzuschalten.",
+      "fields": {
+        "first_mode": {
+          "name": "Segment 1",
+          "description": "Wähle Weiß, eine eigene Farbe oder den Verlauf. Im Modus „Im Verlauf“ beginnt die statische Farbliste bei Segment 1."
+        },
+        "first_rgb": {
+          "name": "Eigene Farbe für Segment 1",
+          "description": "Wähle die RGB-Farbe. Ohne gleichzeitige Modusangabe wird automatisch Eigene Farbe gewählt."
+        },
+        "first_brightness": {
+          "name": "Helligkeit Segment 1",
+          "description": "Nur für Segment 1, auch wenn es im Verlauf mitläuft. 0 % blendet es aus."
+        },
+        "rest_brightness": {
+          "name": "Helligkeit ab Segment 2",
+          "description": "Für alle übrigen Segmente. 0 % blendet sie aus."
+        },
+        "master_brightness": {
+          "name": "Gesamthelligkeit",
+          "description": "Dimmt beide Gruppen gemeinsam. Die getrennten Werte bleiben erhalten. Zum Ausschalten das Licht ausschalten."
+        },
+        "white_1": {
+          "name": "Weißkanal 1",
+          "description": "Kalibriertes Weiß: erster Kanal (Index 4). Der Ausgangswert ist 255."
+        },
+        "white_2": {
+          "name": "Weißkanal 2",
+          "description": "Kalibriertes Weiß: zweiter Kanal (Index 5). Der Ausgangswert ist 10."
+        }
+      }
+    }
+  },
+  "selector": {
+    "first_mode": {
+      "options": {
+        "white": "Kalibriertes Weiß",
+        "rgb": "Eigene Farbe",
+        "gradient": "Im Verlauf"
       }
     }
   }

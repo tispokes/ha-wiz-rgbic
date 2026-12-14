@@ -11,7 +11,7 @@
           "profile": "pywizlight profile"
         },
         "data_description": {
-          "segment_count": "Use 8 for the 20 m fairy lights. The first segment stays white.",
+          "segment_count": "For the 20 m fairy lights use 8 including segment 1.",
           "profile": "PR #220 is included. Additional reviewed profiles can be installed locally."
         }
       },
@@ -40,21 +40,36 @@
   "options": {
     "step": {
       "init": {
-        "title": "Segments and library",
-        "description": "Changing these settings reloads the entry and stops the effect. No code is downloaded.",
+        "title": "Color and brightness",
+        "description": "Color and brightness can be changed during the effect. Only a new profile or segment count reloads the entry and stops the effect.",
         "data": {
           "segment_count": "Number of segments",
-          "profile": "pywizlight profile"
+          "profile": "pywizlight profile",
+          "first_mode": "First segment",
+          "first_rgb": "First segment color",
+          "first_brightness": "First brightness",
+          "rest_brightness": "Rest brightness",
+          "master_brightness": "Master brightness",
+          "white_1": "White channel 1",
+          "white_2": "White channel 2"
         },
         "data_description": {
-          "segment_count": "Use 8 for the 20 m fairy lights. The first segment stays white.",
-          "profile": "PR #220 is included. Additional reviewed profiles can be installed locally."
+          "segment_count": "For the 20 m fairy lights use 8 including segment 1.",
+          "profile": "PR #220 is included. Additional reviewed profiles can be installed locally.",
+          "first_mode": "Keep white or a fixed RGB color, or include segment 1 from the next frame.",
+          "first_rgb": "Used by Custom color. Your white calibration is stored separately.",
+          "first_brightness": "Applies to the first segment in any mode. Set to 0% to hide it.",
+          "rest_brightness": "Applies to every segment after the first. Set to 0% to hide them.",
+          "master_brightness": "Scales both groups without changing their individual settings. Turn off the light for zero.",
+          "white_1": "Calibrated white: channel at index 4. Original value: 255.",
+          "white_2": "Calibrated white: channel at index 5. Original value: 10."
         }
       }
     },
     "error": {
       "bad_profile": "Missing, modified, or incompatible library profile. Select the bundled profile or check the log.",
-      "invalid_count": "Enter a whole number between 2 and 12."
+      "invalid_count": "Enter a whole number between 2 and 12.",
+      "invalid_appearance": "Check the mode, RGB color, white channels and whole percentages."
     },
     "abort": {
       "no_profiles": "No library profile found. Copy the entire integration folder, including _vendor."
@@ -70,6 +85,25 @@
       },
       "interval": {
         "name": "Interval"
+      },
+      "first_brightness": {
+        "name": "First brightness"
+      },
+      "rest_brightness": {
+        "name": "Rest brightness"
+      },
+      "master_brightness": {
+        "name": "Master brightness"
+      }
+    },
+    "select": {
+      "first_mode": {
+        "name": "First segment",
+        "state": {
+          "white": "Calibrated white",
+          "rgb": "Custom color",
+          "gradient": "Follow gradient"
+        }
       }
     }
   },
@@ -80,7 +114,7 @@
       "fields": {
         "speed": {
           "name": "Speed",
-          "description": "Degrees per frame, from the second toward the last segment."
+          "description": "Degrees per frame toward the last segment."
         },
         "spacing": {
           "name": "Color spacing",
@@ -89,6 +123,26 @@
         "interval": {
           "name": "Frame interval",
           "description": "Seconds between frames."
+        },
+        "first_mode": {
+          "name": "First segment",
+          "description": "Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow gradient takes its first color from the list."
+        },
+        "first_rgb": {
+          "name": "First segment color",
+          "description": "Choose an RGB color. If no mode is specified, this also selects Custom color."
+        },
+        "first_brightness": {
+          "name": "First brightness",
+          "description": "Applies to the first segment in any mode. Set to 0% to hide it."
+        },
+        "rest_brightness": {
+          "name": "Rest brightness",
+          "description": "Applies to every segment after the first. Set to 0% to hide them."
+        },
+        "master_brightness": {
+          "name": "Master brightness",
+          "description": "Scales both groups without changing their individual settings. Turn off the light for zero."
         }
       }
     },
@@ -98,12 +152,75 @@
     },
     "set_segments": {
       "name": "Set segment colors",
-      "description": "Stop movement and display the static colors. Segment 1 stays white.",
+      "description": "Stop movement and turn on the static colors.",
       "fields": {
         "colors": {
-          "name": "RGB colors starting at segment 2",
-          "description": "One list of three integers (0 to 255) per color segment. Use seven entries for eight segments."
+          "name": "RGB colors",
+          "description": "For eight segments: 7 RGB triplets starting at 2 in fixed modes, 8 starting at 1 in Follow gradient mode. Values 0 to 255."
+        },
+        "first_mode": {
+          "name": "First segment",
+          "description": "Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow gradient takes its first color from the list."
+        },
+        "first_rgb": {
+          "name": "First segment color",
+          "description": "Choose an RGB color. If no mode is specified, this also selects Custom color."
+        },
+        "first_brightness": {
+          "name": "First brightness",
+          "description": "Applies to the first segment in any mode. Set to 0% to hide it."
+        },
+        "rest_brightness": {
+          "name": "Rest brightness",
+          "description": "Applies to every segment after the first. Set to 0% to hide them."
+        },
+        "master_brightness": {
+          "name": "Master brightness",
+          "description": "Scales both groups without changing their individual settings. Turn off the light for zero."
         }
+      }
+    },
+    "set_appearance": {
+      "name": "Set color and brightness",
+      "description": "Adjust the running effect or last local frame without switching on the light or starting an effect.",
+      "fields": {
+        "first_mode": {
+          "name": "First segment",
+          "description": "Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow gradient takes its first color from the list."
+        },
+        "first_rgb": {
+          "name": "First segment color",
+          "description": "Choose an RGB color. If no mode is specified, this also selects Custom color."
+        },
+        "first_brightness": {
+          "name": "First brightness",
+          "description": "Applies to the first segment in any mode. Set to 0% to hide it."
+        },
+        "rest_brightness": {
+          "name": "Rest brightness",
+          "description": "Applies to every segment after the first. Set to 0% to hide them."
+        },
+        "master_brightness": {
+          "name": "Master brightness",
+          "description": "Scales both groups without changing their individual settings. Turn off the light for zero."
+        },
+        "white_1": {
+          "name": "White channel 1",
+          "description": "Calibrated white: channel at index 4. Original value: 255."
+        },
+        "white_2": {
+          "name": "White channel 2",
+          "description": "Calibrated white: channel at index 5. Original value: 10."
+        }
+      }
+    }
+  },
+  "selector": {
+    "first_mode": {
+      "options": {
+        "white": "Calibrated white",
+        "rgb": "Custom color",
+        "gradient": "Follow gradient"
       }
     }
   }

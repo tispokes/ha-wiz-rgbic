@@ -8,6 +8,15 @@ cards:
     entities:
       - entity: light.wiz_rgbic_abc123
         name: Lichterkette
+      - entity: select.wiz_rgbic_abc123_first_segment
+        name: Segment 1
+      - entity: number.wiz_rgbic_abc123_first_brightness
+        name: Helligkeit Segment 1
+      - entity: number.wiz_rgbic_abc123_rest_brightness
+        name: Helligkeit ab Segment 2
+      - entity: number.wiz_rgbic_abc123_master_brightness
+        name: Gesamthelligkeit
+      - type: divider
       - entity: number.wiz_rgbic_abc123_speed
         name: Geschwindigkeit
       - entity: number.wiz_rgbic_abc123_spacing

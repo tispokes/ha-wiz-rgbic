@@ -1,0 +1,12 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Restore the original white mix and full brightness. Keep the stored RGB color.
+action: wiz_segments.set_appearance
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  first_mode: white
+  white_1: 255
+  white_2: 10
+  first_brightness: 100
+  rest_brightness: 100
+  master_brightness: 100

@@ -30,8 +30,8 @@ class SegmentsLight(LightEntity):
     _attr_name = None
     _attr_icon = "mdi:string-lights"
     _attr_should_poll = True
-    _attr_color_mode = ColorMode.ONOFF
-    _attr_supported_color_modes = {ColorMode.ONOFF}
+    _attr_color_mode = ColorMode.BRIGHTNESS
+    _attr_supported_color_modes = {ColorMode.BRIGHTNESS}
     _attr_supported_features = LightEntityFeature.EFFECT
     _attr_effect_list = [EFFECT_LOOP, EFFECT_NONE]
 
@@ -40,7 +40,7 @@ class SegmentsLight(LightEntity):
         device = controller.link
         self._attr_unique_id = f"{device.mac}_segments"
         self._attr_device_info = device_info(controller)
-        self._attr_extra_state_attributes = {
+        self._source_attributes = {
             "segment_count": device.count,
             "slot": SLOT,
             "pywizlight_profile": device.lib.label,
@@ -65,6 +65,22 @@ class SegmentsLight(LightEntity):
         return self._controller.on
 
     @property
+    def brightness(self) -> int:
+        """Return the master dimmer on HA's scale, not an individual segment's brightness."""
+        return (self._controller.appearance.master_brightness * 255 + 50) // 100
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        appearance = self._controller.appearance
+        first, rest = appearance.levels
+        return {
+            **self._source_attributes,
+            **appearance.as_dict(),
+            "effective_first_pct": first,
+            "effective_rest_pct": rest,
+        }
+
+    @property
     def effect(self) -> str:
         return EFFECT_LOOP if self._controller.running else EFFECT_NONE
 
@@ -82,21 +98,37 @@ class SegmentsLight(LightEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         effect = kwargs.get("effect")
+        if effect not in (None, EFFECT_LOOP, EFFECT_NONE):
+            raise ServiceValidationError("Nur colorloop und off sind verfügbar.")
+        settings = {}
+        if (brightness := kwargs.get("brightness")) is not None:
+            if brightness == 0:
+                await self.async_turn_off()
+                return
+            if type(brightness) is not int or not 1 <= brightness <= 255:
+                raise ServiceValidationError("HA-Helligkeit muss zwischen 0 und 255 liegen.")
+            settings["master_brightness"] = max(1, (brightness * 100 + 127) // 255)
         if effect == EFFECT_NONE:
             await self.async_stop_gradient()
-        elif effect is None or effect == EFFECT_LOOP:
-            await self.async_start_gradient()
+            if settings:
+                await self.async_set_appearance(**settings)
+        elif effect is None and settings and self._controller.on:
+            # Dimming a static or paused frame must not restart the loop.
+            await self.async_set_appearance(**settings)
         else:
-            raise ServiceValidationError("Nur colorloop und off sind verfügbar.")
+            await self.async_start_gradient(**settings)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._run(self._controller.turn_off())
 
-    async def async_start_gradient(self, **changes: float) -> None:
+    async def async_start_gradient(self, **changes: Any) -> None:
         await self._run(self._controller.start(**changes))
 
     async def async_stop_gradient(self) -> None:
         await self._run(self._controller.stop())
 
-    async def async_set_segments(self, colors: list) -> None:
-        await self._run(self._controller.set_segments(colors))
+    async def async_set_segments(self, colors: list, **changes: Any) -> None:
+        await self._run(self._controller.set_segments(colors, **changes))
+
+    async def async_set_appearance(self, **changes: Any) -> None:
+        await self._run(self._controller.set_appearance(**changes))

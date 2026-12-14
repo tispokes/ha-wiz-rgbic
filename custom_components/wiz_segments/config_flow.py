@@ -5,13 +5,20 @@ from __future__ import annotations
 from ipaddress import IPv4Address
 import logging
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlowWithReload
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, OptionsFlow
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
-from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig, NumberSelectorMode
+from homeassistant.helpers.selector import (
+    ColorRGBSelector, NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+    SelectSelector, SelectSelectorConfig, SelectSelectorMode,
+)
 
+from .appearance import APPEARANCE_KEYS, Appearance
 from .connection import Connection, DeviceError, WrongDevice
-from .const import CONF_COUNT, CONF_PROFILE, DEFAULT_COUNT, DEFAULT_SHA, DOMAIN, MAX_COUNT, MIN_COUNT
+from .const import (
+    CONF_APPEARANCE, CONF_COUNT, CONF_PROFILE, DEFAULT_COUNT, DEFAULT_SHA, DOMAIN,
+    DIMMERS, FIRST_MODES, MAX_COUNT, MIN_COUNT,
+)
 from .frames import check_count
 from .profiles import ProfileError, list_profiles, load_profile
 from .schema import vol
@@ -45,6 +52,27 @@ def _fields(choices: dict, values: dict) -> dict:
                                                 mode=NumberSelectorMode.BOX)),
         profile: vol.In(choices),
     }
+
+
+def _appearance_fields(appearance: Appearance) -> dict:
+    """Store the color picker value and white calibration separately."""
+    fields = {
+        vol.Required("first_mode", default=appearance.first_mode): SelectSelector(
+            SelectSelectorConfig(options=list(FIRST_MODES), translation_key="first_mode",
+                                 mode=SelectSelectorMode.DROPDOWN)
+        ),
+        vol.Required("first_rgb", default=list(appearance.first_rgb)): ColorRGBSelector(),
+    }
+    for key, spec in DIMMERS.items():
+        fields[vol.Required(key, default=getattr(appearance, key))] = NumberSelector(
+            NumberSelectorConfig(min=spec.minimum, max=spec.maximum, step=1,
+                                 mode=NumberSelectorMode.SLIDER, unit_of_measurement="%")
+        )
+    for key in ("white_1", "white_2"):
+        fields[vol.Required(key, default=getattr(appearance, key))] = NumberSelector(
+            NumberSelectorConfig(min=0, max=255, step=1, mode=NumberSelectorMode.BOX)
+        )
+    return fields
 
 
 async def _probe(hass, host: str, settings: dict, expected_mac: str | None = None) -> str:
@@ -122,6 +150,8 @@ class WizSegmentsConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(mac)
                 self._abort_if_unique_id_mismatch()
+                if entry.update_listeners:
+                    return self.async_update_and_abort(entry, data_updates={CONF_HOST: host})
                 return self.async_update_reload_and_abort(entry, data_updates={CONF_HOST: host})
         return self.async_show_form(
             step_id="reconfigure", errors=errors,
@@ -131,7 +161,7 @@ class WizSegmentsConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class WizSegmentsOptionsFlow(OptionsFlowWithReload):
+class WizSegmentsOptionsFlow(OptionsFlow):
     """Select a locally installed profile. Never download code from Home Assistant."""
 
     async def async_step_init(self, user_input=None):
@@ -139,18 +169,29 @@ class WizSegmentsOptionsFlow(OptionsFlowWithReload):
         if not choices:
             return self.async_abort(reason="no_profiles")
         errors = {}
+        current = self.config_entry.options
+        try:
+            appearance = Appearance.from_options(current.get(CONF_APPEARANCE))
+        except ValueError:
+            appearance = Appearance()  # Let the user repair invalid settings from older versions.
         if user_input is not None:
             try:
                 options = _options(user_input)
-                await self.hass.async_add_executor_job(load_profile, options[CONF_PROFILE])
             except (ValueError, OverflowError):
                 errors[CONF_COUNT] = "invalid_count"
-            except ProfileError as err:
-                _LOGGER.warning("WiZ-Profil: %s", err)
-                errors[CONF_PROFILE] = "bad_profile"
-            else:
-                return self.async_create_entry(title="", data=options)
-        return self.async_show_form(
-            step_id="init", errors=errors,
-            data_schema=vol.Schema(_fields(choices, user_input or self.config_entry.options)),
-        )
+            try:
+                submitted = {key: user_input[key] for key in APPEARANCE_KEYS if key in user_input}
+                appearance = appearance.updated(submitted)
+            except ValueError:
+                errors["base"] = "invalid_appearance"
+            if not errors:
+                try:
+                    await self.hass.async_add_executor_job(load_profile, options[CONF_PROFILE])
+                except ProfileError as err:
+                    _LOGGER.warning("WiZ-Profil: %s", err)
+                    errors[CONF_PROFILE] = "bad_profile"
+                else:
+                    options[CONF_APPEARANCE] = appearance.as_dict()
+                    return self.async_create_entry(title="", data=options)
+        fields = _appearance_fields(appearance) | _fields(choices, user_input or current)
+        return self.async_show_form(step_id="init", errors=errors, data_schema=vol.Schema(fields))

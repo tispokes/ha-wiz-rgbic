@@ -8,7 +8,7 @@ start_gradient:
   fields:
     speed:
       name: Speed
-      description: Degrees per frame, from the second toward the last segment.
+      description: Degrees per frame toward the last segment.
       example: 10
       selector:
         number:
@@ -39,6 +39,58 @@ start_gradient:
           step: 0.05
           unit_of_measurement: s
           mode: slider
+    first_mode:
+      name: First segment
+      description: Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow
+        gradient takes its first color from the list.
+      example: white
+      selector:
+        select:
+          options:
+          - white
+          - rgb
+          - gradient
+          translation_key: first_mode
+          mode: dropdown
+    first_rgb:
+      name: First segment color
+      description: Choose an RGB color. If no mode is specified, this also selects Custom color.
+      example: '[255, 96, 0]'
+      selector:
+        color_rgb: {}
+    first_brightness:
+      name: First brightness
+      description: Applies to the first segment in any mode. Set to 0% to hide it.
+      example: 60
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    rest_brightness:
+      name: Rest brightness
+      description: Applies to every segment after the first. Set to 0% to hide them.
+      example: 100
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    master_brightness:
+      name: Master brightness
+      description: Scales both groups without changing their individual settings. Turn off the light for zero.
+      example: 50
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
 stop_gradient:
   name: Stop gradient
   description: Stop movement and keep the last frame.
@@ -46,18 +98,151 @@ stop_gradient:
     entity:
       integration: wiz_segments
       domain: light
+set_appearance:
+  name: Set color and brightness
+  description: Adjust the running effect or last local frame without switching on the light or starting an effect.
+  target:
+    entity:
+      integration: wiz_segments
+      domain: light
+  fields:
+    first_mode:
+      name: First segment
+      description: Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow
+        gradient takes its first color from the list.
+      example: white
+      selector:
+        select:
+          options:
+          - white
+          - rgb
+          - gradient
+          translation_key: first_mode
+          mode: dropdown
+    first_rgb:
+      name: First segment color
+      description: Choose an RGB color. If no mode is specified, this also selects Custom color.
+      example: '[255, 96, 0]'
+      selector:
+        color_rgb: {}
+    first_brightness:
+      name: First brightness
+      description: Applies to the first segment in any mode. Set to 0% to hide it.
+      example: 60
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    rest_brightness:
+      name: Rest brightness
+      description: Applies to every segment after the first. Set to 0% to hide them.
+      example: 100
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    master_brightness:
+      name: Master brightness
+      description: Scales both groups without changing their individual settings. Turn off the light for zero.
+      example: 50
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    white_1:
+      name: White channel 1
+      description: 'Calibrated white: channel at index 4. Original value: 255.'
+      example: 255
+      selector:
+        number:
+          min: 0
+          max: 255
+          step: 1
+          mode: box
+    white_2:
+      name: White channel 2
+      description: 'Calibrated white: channel at index 5. Original value: 10.'
+      example: 10
+      selector:
+        number:
+          min: 0
+          max: 255
+          step: 1
+          mode: box
 set_segments:
   name: Set segment colors
-  description: Stop movement and display the static colors. Segment 1 stays white.
+  description: Stop movement and turn on the static colors.
   target:
     entity:
       integration: wiz_segments
       domain: light
   fields:
     colors:
-      name: RGB colors starting at segment 2
-      description: One list of three integers (0 to 255) per color segment. Use seven entries for eight segments.
+      name: RGB colors
+      description: 'For eight segments: 7 RGB triplets starting at 2 in fixed modes, 8 starting at 1 in Follow
+        gradient mode. Values 0 to 255.'
       required: true
       example: '[[255, 0, 0], [255, 96, 0], [255, 200, 0], [0, 255, 0], [0, 210, 255], [0, 0, 255], [180, 0, 255]]'
       selector:
         object: null
+    first_mode:
+      name: First segment
+      description: Fix the first segment to white or RGB, or include it in the gradient. On a static frame, Follow
+        gradient takes its first color from the list.
+      example: white
+      selector:
+        select:
+          options:
+          - white
+          - rgb
+          - gradient
+          translation_key: first_mode
+          mode: dropdown
+    first_rgb:
+      name: First segment color
+      description: Choose an RGB color. If no mode is specified, this also selects Custom color.
+      example: '[255, 96, 0]'
+      selector:
+        color_rgb: {}
+    first_brightness:
+      name: First brightness
+      description: Applies to the first segment in any mode. Set to 0% to hide it.
+      example: 60
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    rest_brightness:
+      name: Rest brightness
+      description: Applies to every segment after the first. Set to 0% to hide them.
+      example: 100
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider
+    master_brightness:
+      name: Master brightness
+      description: Scales both groups without changing their individual settings. Turn off the light for zero.
+      example: 50
+      selector:
+        number:
+          min: 1
+          max: 100
+          step: 1
+          unit_of_measurement: '%'
+          mode: slider

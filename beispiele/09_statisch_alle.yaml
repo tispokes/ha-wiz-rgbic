@@ -1,0 +1,16 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# This action turns the light on. The list starts at segment 1.
+action: wiz_segments.set_segments
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  first_mode: gradient
+  colors:
+    - [255, 0, 0]
+    - [255, 70, 0]
+    - [255, 155, 0]
+    - [225, 255, 0]
+    - [0, 255, 85]
+    - [0, 140, 255]
+    - [40, 0, 255]
+    - [170, 0, 255]

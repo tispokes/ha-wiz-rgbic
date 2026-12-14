@@ -6,8 +6,9 @@ import asyncio
 from dataclasses import dataclass
 import re
 
+from .appearance import DEFAULT_APPEARANCE, RGB, Appearance
 from .const import PORT
-from .frames import RGB, check_count, make_frame, validate_write
+from .frames import check_count, make_frame, validate_write
 from .profiles import Library
 
 # Reads may use the library's retry logic. End writes before its first
@@ -57,7 +58,9 @@ class Connection:
         self._seen_mac = False
         self._bulb = lib.wizlight(host, port=PORT)
 
-    async def _exchange(self, message: dict) -> dict:
+    async def _exchange(
+        self, message: dict, appearance: Appearance = DEFAULT_APPEARANCE,
+    ) -> dict:
         method = message["method"]
         write = method == "setPilot"
         if self._closed:
@@ -65,7 +68,7 @@ class Connection:
         if write:
             if not self._seen_mac:
                 raise DeviceError("Geräteidentität noch nicht bestätigt.")
-            validate_write(message, self.mac, self.count)
+            validate_write(message, self.mac, self.count, appearance)
         elif method not in ("getPilot", "getSystemConfig"):
             raise DeviceError("Unzulässiger Befehl.")
         try:
@@ -131,9 +134,12 @@ class Connection:
         scene = parsed.get_scene_id()
         return State(bool(parsed.get_state()), scene if type(scene) is int else None)
 
-    async def write_colors(self, colors: list[RGB] | tuple[RGB, ...], *, activate: bool) -> None:
-        frame = make_frame(self.lib, self.mac, colors, activate=activate)
-        await self._exchange(frame)
+    async def write_colors(
+        self, colors: list[RGB] | tuple[RGB, ...], *, activate: bool,
+        appearance: Appearance = DEFAULT_APPEARANCE,
+    ) -> None:
+        frame = make_frame(self.lib, self.mac, colors, activate=activate, appearance=appearance)
+        await self._exchange(frame, appearance)
 
     async def off(self) -> None:
         message = self.lib.PilotBuilder().set_pilot_message(state=False)

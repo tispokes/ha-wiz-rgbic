@@ -1,16 +1,15 @@
-"""Generate gradients and adapt only the fields required by WiZ Fairy Lights."""
+"""Generate gradients and adapt the library's messages for WiZ Fairy Lights."""
 
 from __future__ import annotations
 
 import colorsys
 from typing import TYPE_CHECKING, Any
 
-from .const import FIXED_WHITE, MAX_COUNT, MIN_COUNT, SLOT
+from .appearance import DEFAULT_APPEARANCE, RGB, Appearance
+from .const import MAX_COUNT, MIN_COUNT, SLOT
 
 if TYPE_CHECKING:
     from .profiles import Library
-
-RGB = tuple[int, int, int]
 
 
 class FrameError(ValueError):
@@ -23,13 +22,15 @@ def check_count(count: int) -> int:
     return count
 
 
-def check_colors(colors: Any, count: int) -> tuple[RGB, ...]:
-    """Require one RGB triplet per segment from 2 through N. Never round silently."""
+def check_colors(colors: Any, count: int, *, include_first: bool = False) -> tuple[RGB, ...]:
+    """Require N-1 RGB triplets if segment 1 is fixed, otherwise N. Never round silently."""
     check_count(count)
-    if not isinstance(colors, (tuple, list)) or len(colors) != count - 1:
-        raise ValueError(f"Genau {count - 1} RGB-Tripel für Segment 2 bis {count} angeben.")
+    first = 1 if include_first else 2
+    expected = count + 1 - first
+    if not isinstance(colors, (tuple, list)) or len(colors) != expected:
+        raise ValueError(f"Genau {expected} RGB-Tripel für Segment {first} bis {count} angeben.")
     normalized = []
-    for index, rgb in enumerate(colors, start=2):
+    for index, rgb in enumerate(colors, start=first):
         if (
             not isinstance(rgb, (list, tuple)) or len(rgb) != 3
             or any(type(c) is not int or not 0 <= c <= 255 for c in rgb)
@@ -39,10 +40,11 @@ def check_colors(colors: Any, count: int) -> tuple[RGB, ...]:
     return tuple(normalized)
 
 
-def rainbow(offset: int, count: int, spacing: int) -> list[RGB]:
-    """Decrease the phase to move red toward the last segment, as in the reference loop."""
+def rainbow(offset: int, count: int, spacing: int, *, include_first: bool = False) -> list[RGB]:
+    """Decrease the phase to move colors toward higher segment numbers."""
     colors: list[RGB] = []
-    for index in range(check_count(count) - 1):
+    size = check_count(count) if include_first else check_count(count) - 1
+    for index in range(size):
         hue = ((offset + index * spacing) % 360) / 360
         red, green, blue = colorsys.hsv_to_rgb(hue, 1, 1)
         colors.append((round(red * 255), round(green * 255), round(blue * 255)))
@@ -50,32 +52,41 @@ def rainbow(offset: int, count: int, spacing: int) -> list[RGB]:
 
 
 def make_frame(
-    lib: Library, mac: str, colors: list[RGB] | tuple[RGB, ...], *, activate: bool
+    lib: Library, mac: str, colors: list[RGB] | tuple[RGB, ...], *, activate: bool,
+    appearance: Appearance = DEFAULT_APPEARANCE,
 ) -> dict[str, Any]:
-    """Use one SegmentStep per segment, even when adjacent colors match."""
-    rgb = check_colors(colors, len(colors) + 1)
-    steps = [lib.SegmentStep(rgb=(0, 0, 0), width=1, brightness=100)]
-    steps.extend(lib.SegmentStep(rgb=color, width=1, brightness=100) for color in rgb)
+    """Build a separate SegmentStep with brightness for every segment, even for matching colors."""
+    count = len(colors) if appearance.include_first else len(colors) + 1
+    rgb = check_colors(colors, count, include_first=appearance.include_first)
+    fixed = appearance.fixed_rgb
+    if fixed is not None:
+        rgb = (fixed, *rgb)
+    first, rest = appearance.levels
+    steps = [lib.SegmentStep(rgb=color, width=1, brightness=rest if index else first)
+             for index, color in enumerate(rgb)]
     message = lib.PilotBuilder(segments=steps).set_pilot_message(state=True)
     try:
         params = message["params"]
         params["sceneId"] = SLOT
         params["mac"] = mac
-        # The library's RGB API does not expose the two calibrated white channels.
-        params["elm"]["steps"][0] = list(FIXED_WHITE)
+        # The RGB API leaves out only the two white channels.
+        if appearance.first_mode == "white":
+            step = params["elm"]["steps"][0]
+            step[4], step[5] = appearance.whites
         if not activate:
-            # Subsequent frames must not switch the light back on.
             params.pop("state", None)
     except (IndexError, KeyError, TypeError, AttributeError) as exc:
         raise FrameError("Das Profil erzeugt keine kompatiblen Segmentdaten.") from exc
-    validate_write(message, mac, len(steps))
-    if [tuple(row[1:4]) for row in params["elm"]["steps"][1:]] != list(rgb):
+    validate_write(message, mac, count, appearance)
+    if tuple(tuple(row[1:4]) for row in params["elm"]["steps"]) != rgb:
         raise FrameError("Unpassende Reihenfolge der RGB-Kanäle.")
     return message
 
 
-def validate_write(message: dict, mac: str, count: int) -> None:
-    """Before sending, allow only a power-off command or the expected segment data."""
+def validate_write(
+    message: dict, mac: str, count: int, appearance: Appearance = DEFAULT_APPEARANCE,
+) -> None:
+    """Allow only a power-off command or verified segment data in slot 256 before sending."""
     if set(message) != {"method", "params"} or message["method"] != "setPilot":
         raise FrameError("Nur setPilot ist als Schreibbefehl zugelassen.")
     params = message["params"]
@@ -96,11 +107,15 @@ def validate_write(message: dict, mac: str, count: int) -> None:
         or not isinstance(elm["steps"], list) or len(elm["steps"]) != check_count(count)
     ):
         raise FrameError("Ungültiges elm-Format oder falsche Anzahl Schritte.")
+    first, rest = appearance.levels
     for index, row in enumerate(elm["steps"]):
+        white = appearance.whites if index == 0 else (0, 0)
+        level = first if index == 0 else rest
         if (
             not isinstance(row, list) or len(row) != 13
             or any(type(v) is not int or not 0 <= v <= 255 for v in row)
-            or (index == 0 and tuple(row) != FIXED_WHITE)
-            or (index and (row[0] != 0 or row[4:] != [0, 0, 0, 100, 0, 0, 0, 0, 1]))
+            or row[0] != 0 or row[4:] != [*white, 0, level, 0, 0, 0, 0, 1]
+            or (index == 0 and appearance.fixed_rgb is not None
+                and tuple(row[1:4]) != appearance.fixed_rgb)
         ):
             raise FrameError(f"Ungültiger 13-Werte-Vektor für Segment {index + 1}.")

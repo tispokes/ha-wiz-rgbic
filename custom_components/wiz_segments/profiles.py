@@ -11,6 +11,7 @@ import logging
 from pathlib import Path
 import re
 
+from .appearance import Appearance
 from .const import DEFAULT_SHA, SLOT
 from .frames import make_frame, validate_write
 
@@ -112,6 +113,10 @@ def load_profile(sha: str) -> Library:
         probe = make_frame(lib, mac, [(255, 0, 0)] * 11, activate=True)
         if probe["params"].get("state") is not True:
             raise ProfileError("Das Profil kann das Licht nicht einschalten.")
+        # Test dimming and a full RGB gradient offline when switching profiles.
+        make_frame(lib, mac, [(20, 60, 100), (10, 45, 90)], activate=False,
+                   appearance=Appearance(first_mode="gradient", first_brightness=0,
+                                         rest_brightness=80, master_brightness=50))
         off = lib.PilotBuilder().set_pilot_message(state=False)
         off["params"]["mac"] = mac
         validate_write(off, mac, 12)

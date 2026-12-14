@@ -5,11 +5,11 @@
 
 # WiZ Fairy Lights – 8-Segment Shifting Color Loop
 
-Control a moving rainbow on your WiZ RGBIC Fairy Lights from Home Assistant. By default, **segment 1 stays white** while the colors travel from segment 2 toward segment 8. Adjust the speed, hue spacing, or frame interval without restarting the loop.
+Control a moving rainbow on your WiZ RGBIC Fairy Lights from Home Assistant. By default, **segment 1 stays white** while the colors travel from segment 2 toward segment 8. You can also give segment 1 a fixed RGB color, include it in the loop, or dim it independently.
 
 [Installation](#installation) | [Dashboard card](beispiele/05_dashboard_en.yaml) | [German manual](HANDBUCH.md) | [Changelog](CHANGELOG.md) | [Report an issue](https://github.com/tispokes/ha-wiz-rgbic/issues)
 
-**Historical version 1.0.0.** For a new installation, see the [current version](https://github.com/tispokes/ha-wiz-rgbic).
+**Historical version 1.1.0.** For a new installation, see the [current version](https://github.com/tispokes/ha-wiz-rgbic).
 
 > **Before you start:** This unofficial integration writes segment patterns to **slot 256 only**. Starting the loop or sending a static pattern can replace anything stored in that slot. Adding the integration only reads the device state. The light does not reliably report individual segment colors, so the previous pattern cannot be backed up automatically.
 
@@ -75,11 +75,25 @@ Use `wiz_segments.stop_gradient` to pause without turning the string off. Use `l
 
 Add a **Manual** card and paste the [English card YAML](beispiele/05_dashboard_en.yaml). A [German card](beispiele/05_dashboard.yaml) is also included. Both use built-in cards only.
 
-The main light starts and stops the string. The dashboard also has controls for speed, color spacing, and frame interval. Segment 1 stays at the reference white mix while the other seven segments cycle through the rainbow.
+Keep segment 1 white (`white`), set a fixed RGB color (`rgb`), or include it in the moving rainbow (`gradient`). The first segment and the remaining segments have separate brightness settings. The master dimmer scales both groups without overwriting either setting.
+
+Use the integration options or call `wiz_segments.set_appearance` on the main light. For example, this sets the first segment to orange at 60% brightness while leaving the other segments alone:
+
+```yaml
+action: wiz_segments.set_appearance
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  first_mode: rgb
+  first_rgb: [255, 96, 0]
+  first_brightness: 60
+```
+
+The change takes effect on the next frame of a running loop. When the string is off, the action saves the setting without turning it on.
 
 ## Static colors
 
-Use `wiz_segments.set_segments` on the main light to replace the loop with a static pattern. The first segment is fixed to white. Send [seven RGB triplets](beispiele/03_statisch.yaml) for segments 2 through 8.
+Use `wiz_segments.set_segments` on the main light to replace the loop with a static pattern. For an eight-segment string, send [seven RGB triplets](beispiele/03_statisch.yaml) when segment 1 has a fixed color, or [eight triplets](beispiele/09_statisch_alle.yaml) when `first_mode` is `gradient`. A static pattern stays still in either mode.
 
 ## Development and support
 

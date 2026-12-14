@@ -1,0 +1,11 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Save only if the string is off. When active: 30% on segment 1 and 50% on the rest.
+action: wiz_segments.set_appearance
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  first_mode: rgb
+  first_rgb: [255, 96, 0]
+  first_brightness: 60
+  rest_brightness: 100
+  master_brightness: 50

@@ -8,6 +8,7 @@ import logging
 import math
 from typing import Any
 
+from .appearance import DEFAULT_APPEARANCE, RGB, Appearance
 from .connection import Connection, DeviceError, State, WriteTimeout
 from .const import CONTROLS, SLOT
 from .frames import check_colors, rainbow
@@ -35,11 +36,20 @@ def normalized(changes: dict[str, float]) -> dict[str, float]:
 class Controller:
     """Serialize user commands and wait for the previous worker before replacing it."""
 
-    def __init__(self, link: Connection, state: State, spawn: Spawn):
+    def __init__(
+        self, link: Connection, state: State, spawn: Spawn, *,
+        appearance: Appearance = DEFAULT_APPEARANCE,
+        save_appearance: Callable[[Appearance], None] | None = None,
+    ):
         self.link = link
         self.on = state.on
         self.available = True
         self.values = {key: spec.default for key, spec in CONTROLS.items()}
+        self.appearance = appearance
+        self._save_appearance = save_appearance
+        # Keep the last acknowledged base frame before fixed colors and dimming.
+        # Never infer it from getPilot or replay it after a restart.
+        self._last_pattern: tuple[RGB, ...] | None = None
         self._spawn = spawn
         self._task: asyncio.Task[None] | None = None
         self._commands = asyncio.Lock()
@@ -78,6 +88,70 @@ class Controller:
             self._timing_changed.set()
         self._publish()
 
+    def _accept(self, appearance: Appearance, *, save: bool = True) -> None:
+        if appearance == self.appearance:
+            return
+        self.appearance = appearance
+        if save and self._save_appearance is not None:
+            self._save_appearance(appearance)
+
+    def _observe(self, state: State) -> None:
+        self.on = state.on
+        self.available = True
+        if not state.on or state.scene not in (None, SLOT):
+            self._last_pattern = None
+
+    def _lost(self) -> None:
+        self._last_pattern = None
+        self.available = False
+
+    def _background(self, phase: int, spacing: int) -> tuple[RGB, ...]:
+        # Anchor the phase at segment 2. Keep the pattern moving behind the fixed
+        # first color so switching modes never shifts the other segments.
+        return tuple(rainbow(phase - spacing, self.link.count, spacing, include_first=True))
+
+    async def _paint(
+        self, pattern: tuple[RGB, ...], appearance: Appearance, *, activate: bool,
+    ) -> None:
+        visible = pattern if appearance.include_first else pattern[1:]
+        await self.link.write_colors(visible, activate=activate, appearance=appearance)
+        self._last_pattern = pattern
+
+    async def _apply_locked(self, appearance: Appearance, *, save: bool) -> None:
+        if self.appearance == appearance:
+            return
+        old = self.appearance
+        self._accept(appearance, save=save)
+        try:
+            # Editing an inactive color only saves the selection.
+            if (old.fixed_rgb, old.whites, old.levels) == (
+                appearance.fixed_rgb, appearance.whites, appearance.levels
+            ):
+                return
+            # Apply changes on the next animation frame or redraw a static frame once.
+            # A slider must not override an external scene or wake a light that is off.
+            if not self.running and self.on and self.available and self._last_pattern is not None:
+                self._observe(await self.link.read(verify=True))
+                if self._last_pattern is not None:
+                    await self._paint(self._last_pattern, appearance, activate=False)
+        except DeviceError:
+            self._lost()
+            raise
+        finally:
+            self._publish()
+
+    async def set_appearance(self, **changes: Any) -> None:
+        """Change one or more settings together without starting the color loop."""
+        async with self._commands:
+            self._check_open()
+            await self._apply_locked(self.appearance.updated(changes), save=True)
+
+    async def sync_options(self, read_current: Callable[[], Appearance]) -> None:
+        """Read the latest HA options after acquiring the lock. Do not write them back."""
+        async with self._commands:
+            if not self._closed:
+                await self._apply_locked(read_current(), save=False)
+
     async def refresh(self) -> None:
         """Poll only when idle. The animation worker checks the state while running."""
         if self._closed or self.running or self._commands.locked():
@@ -87,38 +161,44 @@ class Controller:
                 return
             previous = (self.available, self.on)
             try:
-                self.on = (await self.link.read(verify=True)).on
-                self.available = True
+                self._observe(await self.link.read(verify=True))
             except DeviceError as err:
                 if self.available:
                     _LOGGER.warning("WiZ nicht erreichbar: %s", err)
-                self.available = False
+                self._lost()
             if previous != (self.available, self.on):
                 self._publish()
 
-    async def start(self, **changes: float) -> None:
-        updates = normalized(changes)
+    async def start(self, **changes: Any) -> None:
+        updates = normalized({k: v for k, v in changes.items() if k in CONTROLS})
+        style = {k: v for k, v in changes.items() if k not in CONTROLS}
         async with self._commands:
             self._check_open()
+            appearance = self.appearance.updated(style)
             if self.running:
-                self.change(**updates)
+                if appearance != self.appearance or any(self.values[k] != v for k, v in updates.items()):
+                    self.values.update(updates)
+                    if "interval" in updates:
+                        self._timing_changed.set()
+                    self._accept(appearance)
+                    self._publish()
                 return
-            # Repeated start requests must never create a second writer.
             await self._cancel()
-            values = self.values | updates
+            spacing = int(updates.get("spacing", self.values["spacing"]))
+            # Red starts at segment 1 for a full gradient, or at 2 if segment 1 is fixed.
+            phase = spacing if appearance.include_first else 0
             try:
                 await self.link.read(verify=True)
                 start = asyncio.get_running_loop().time()
-                await self.link.write_colors(
-                    rainbow(0, self.link.count, int(values["spacing"])), activate=True
-                )
+                await self._paint(self._background(phase, spacing), appearance, activate=True)
             except DeviceError:
-                self.available = False
+                self._lost()
                 self._publish()
                 raise
             self.values.update(updates)
+            self._accept(appearance)
             self.available = self.on = True
-            self._task = self._spawn(self._animate(start))
+            self._task = self._spawn(self._animate(start, phase))
             self._publish()
 
     async def _wait_next(self, previous: float) -> None:
@@ -136,8 +216,7 @@ class Controller:
             except TimeoutError:
                 return
 
-    async def _animate(self, last: float) -> None:
-        phase = 0
+    async def _animate(self, last: float, phase: int) -> None:
         slot_confirmed = False
         missed = 0
         loop = asyncio.get_running_loop()
@@ -154,14 +233,16 @@ class Controller:
                     return
                 self.on = state.on
                 if not state.on:
+                    self._last_pattern = None
                     return  # Switched off from the app, a remote, or the official integration.
                 if slot_confirmed and state.scene not in (None, SLOT):
+                    self._last_pattern = None
                     return  # Do not overwrite a mode selected by an external controller.
                 slot_confirmed |= state.scene == SLOT
                 phase = (phase - int(self.values["speed"])) % 360
-                colors = rainbow(phase, self.link.count, int(self.values["spacing"]))
+                pattern = self._background(phase, int(self.values["spacing"]))
                 try:
-                    await self.link.write_colors(colors, activate=False)
+                    await self._paint(pattern, self.appearance, activate=False)
                     missed = 0
                 except WriteTimeout:
                     # Skip a lost frame and continue with the current state and colors.
@@ -174,9 +255,10 @@ class Controller:
         except asyncio.CancelledError:
             raise
         except DeviceError as err:
-            self.available = False
+            self._lost()
             _LOGGER.warning("WiZ-Verlauf angehalten: %s", err)
         except Exception:
+            self._last_pattern = None
             _LOGGER.exception("Unerwarteter Fehler: WiZ-Verlauf angehalten")
         finally:
             if self._task is asyncio.current_task():
@@ -196,31 +278,41 @@ class Controller:
             await self._cancel()
             self._publish()
 
-    async def set_segments(self, colors: list) -> None:
-        # Invalid parameters must not interrupt a running loop.
-        checked = check_colors(colors, self.link.count)
-        await self._replace(checked)
-
-    async def turn_off(self) -> None:
-        await self._replace(None)
-
-    async def _replace(self, colors: tuple | None) -> None:
+    async def set_segments(self, colors: list, **changes: Any) -> None:
         async with self._commands:
             self._check_open()
-            await self._cancel()
-            try:
-                await self.link.read(verify=True)
-                if colors is None:
-                    await self.link.off()
-                else:
-                    await self.link.write_colors(colors, activate=True)
-                self.on = colors is not None
-                self.available = True
-            except DeviceError:
-                self.available = False
-                raise
-            finally:
-                self._publish()
+            # A malformed color list must not stop a running loop.
+            appearance = self.appearance.updated(changes)
+            checked = check_colors(colors, self.link.count, include_first=appearance.include_first)
+            # If the static list omitted the first color, use its neighbor's color
+            # when the user removes the fixed override from segment 1.
+            pattern = checked if appearance.include_first else (checked[0], *checked)
+            await self._replace_locked(pattern, appearance)
+
+    async def turn_off(self) -> None:
+        async with self._commands:
+            self._check_open()
+            await self._replace_locked(None, self.appearance)
+
+    async def _replace_locked(
+        self, pattern: tuple[RGB, ...] | None, appearance: Appearance,
+    ) -> None:
+        await self._cancel()
+        try:
+            await self.link.read(verify=True)
+            if pattern is None:
+                await self.link.off()
+                self._last_pattern = None
+            else:
+                await self._paint(pattern, appearance, activate=True)
+                self._accept(appearance)
+            self.on = pattern is not None
+            self.available = True
+        except DeviceError:
+            self._lost()
+            raise
+        finally:
+            self._publish()
 
     async def close(self) -> None:
         """Unload without changing the light's power state."""
@@ -229,5 +321,6 @@ class Controller:
                 return
             self._closed = True
             await self._cancel()
+            self._last_pattern = None
             self._listeners.clear()
             await self.link.close()

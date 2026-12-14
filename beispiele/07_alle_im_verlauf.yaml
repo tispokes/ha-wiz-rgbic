@@ -1,0 +1,10 @@
+# Replace every example entity ID containing abc123 with the actual ID in Home Assistant.
+# Include all eight segments in the gradient without turning the string back on.
+action: wiz_segments.set_appearance
+target:
+  entity_id: light.wiz_rgbic_abc123
+data:
+  first_mode: gradient
+  first_brightness: 100
+  rest_brightness: 100
+  master_brightness: 100

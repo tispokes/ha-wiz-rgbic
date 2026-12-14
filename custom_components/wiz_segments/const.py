@@ -19,7 +19,7 @@ IDLE_POLL_SECONDS = 15
 
 @dataclass(frozen=True, slots=True)
 class Control:
-    """Ranges for the three live controls."""
+    """Ranges for the live controls."""
 
     default: float
     minimum: float
@@ -33,4 +33,12 @@ CONTROLS = {
     "speed": Control(10, 1, 60, 1, "\u00b0", "mdi:rotate-right"),
     "spacing": Control(15, 1, 120, 1, "\u00b0", "mdi:palette"),
     "interval": Control(0.5, 0.25, 5, 0.05, "s", "mdi:timer-outline"),
+}
+
+CONF_APPEARANCE = "appearance"
+FIRST_MODES = ("white", "rgb", "gradient")
+DIMMERS = {
+    "first_brightness": Control(100, 0, 100, 1, "%", "mdi:numeric-1-circle-outline"),
+    "rest_brightness": Control(100, 0, 100, 1, "%", "mdi:string-lights"),
+    "master_brightness": Control(100, 1, 100, 1, "%", "mdi:brightness-6"),
 }
