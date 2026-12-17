@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2
+
+- Keep the color loop running through dropped status replies, lost write acknowledgments, and temporary UDP failures. Reconnect automatically without a second animation worker or a repeated power-on command.
+- Confirm an external off or scene change before ending the loop. Pause, off, static patterns, and unloading still cancel pending retries.
+- Show the loop status and retry or stop reason on the main light. Segment output still uses slot 256 only.
+
 ## 1.2.1
 
 - Added an AI disclosure at the top of the README, distinguishing generated content from the maintainer's input and third-party code.

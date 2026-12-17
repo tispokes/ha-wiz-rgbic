@@ -8,7 +8,7 @@ import sys
 from types import ModuleType, SimpleNamespace as Obj
 from unittest.mock import patch
 
-from support import HOST, MAC, ROOT, LocalTest, const
+from support import HOST, MAC, ROOT, LocalTest, const, wait_for
 
 
 class Flow:
@@ -392,6 +392,53 @@ class HAContract(LocalTest):
         self.main, self.segment = self.entities[:2]
         self.mode = self.entities[-1]
         self.numbers = {e._key: e for e in self.entities if hasattr(e, '_key')}
+
+    async def test_main_light_can_pause_a_recovering_worker(self):
+        await self.ready()
+        await self.main.async_start_gradient(interval=.25)
+        worker = self.ctrl._task
+        self.assertEqual(self.main.extra_state_attributes['colorloop_status'], 'running')
+        self.lamp.invalid_state = True
+        with self.assertLogs('custom_components.wiz_segments.controller', 'WARNING'):
+            await wait_for(lambda: self.ctrl.loop_status == 'retrying', 2)
+        self.assertEqual(self.main.extra_state_attributes['colorloop_reason'], 'read_failed')
+        self.assertTrue(self.main.available)
+        self.assertTrue(self.main.assumed_state)
+        self.assertFalse(self.segment.available)
+        self.assertEqual(self.main.effect, 'colorloop')
+        await asyncio.wait_for(self.main.async_stop_gradient(), .5)
+        self.assertTrue(worker.done())
+        self.lamp.invalid_state = False
+        await self.main.async_update()
+        self.assertEqual(self.main.effect, 'off')
+        self.assertFalse(self.main.assumed_state)
+        self.assertTrue(self.main.available)
+        self.assertEqual(self.main.extra_state_attributes['colorloop_status'], 'idle')
+        self.assertEqual(self.main.extra_state_attributes['colorloop_reason'], 'paused')
+        self.assertEqual(len(self.lamp.writes), 1)
+
+    async def test_controller_recovers_from_rejected_frame_without_reload(self):
+        await self.ready()
+        await self.main.async_start_gradient(interval=.25)
+        worker = self.ctrl._task
+        self.lamp.reject.add('setPilot')
+        with self.assertLogs('custom_components.wiz_segments.controller', 'WARNING'):
+            await wait_for(lambda: self.ctrl.loop_status == 'retrying', 2)
+        self.assertEqual(self.main.extra_state_attributes['colorloop_reason'], 'write_failed')
+        self.assertEqual(len(self.lamp.writes),4)
+        await self.numbers['first_brightness'].async_set_native_value(58)
+        await self.main.async_start_gradient()
+        await self.flush_updates()
+        self.lamp.reject.clear()
+        await wait_for(lambda: not self.main.assumed_state, 2.5)
+        self.assertIs(worker,self.ctrl._task)
+        self.assertEqual(self.main.extra_state_attributes['colorloop_status'], 'running')
+        self.assertIsNone(self.main.extra_state_attributes['colorloop_reason'])
+        self.assertTrue(self.segment.available)
+        self.assertTrue(self.segment.is_on)
+        self.assertEqual(self.reloads,[])
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][7],58)
+        self.assertTrue(all('state' not in m for m in self.lamp.writes[1:]))
 
     async def test_segment_light_is_native_and_not_an_effect_target(self):
         await self.ready()

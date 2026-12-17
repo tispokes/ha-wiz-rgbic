@@ -58,8 +58,16 @@ class Connection:
         self._seen_mac = False
         self._bulb = lib.wizlight(host, port=PORT)
 
+    async def _reset_transport(self) -> None:
+        """Drop stale UDP state. Old callbacks must not complete a later request."""
+        self._seen_mac = False
+        await self._bulb.async_close()
+        if not self._closed:
+            self._bulb = self.lib.wizlight(self.host, port=PORT)
+
     async def _exchange(
-        self, message: dict, appearance: Appearance = DEFAULT_APPEARANCE,
+        self, message: dict, appearance: Appearance = DEFAULT_APPEARANCE, *,
+        timeout: float | None = None,
     ) -> dict:
         method = message["method"]
         write = method == "setPilot"
@@ -71,20 +79,24 @@ class Connection:
             validate_write(message, self.mac, self.count, appearance)
         elif method not in ("getPilot", "getSystemConfig"):
             raise DeviceError("Unzulässiger Befehl.")
+        limit = WRITE_TIMEOUT if write else READ_TIMEOUT
+        if timeout is not None:
+            limit = min(limit, timeout)
         try:
-            async with asyncio.timeout(WRITE_TIMEOUT if write else READ_TIMEOUT):
+            async with asyncio.timeout(limit):
                 response = await self._bulb.send(message)
         except TimeoutError as err:
-            # Do not mistake a late response for the reply to the next request.
-            await self._bulb.async_close()
+            await self._reset_transport()
             if write:
                 raise WriteTimeout("Keine Bestätigung für setPilot.") from err
             raise DeviceError(f"Zeitüberschreitung bei {method}.") from err
         except asyncio.CancelledError:
-            await self._bulb.async_close()
+            await self._reset_transport()
             raise
         except Exception as err:
-            # Each private revision defines its own exception classes.
+            # Each private revision defines its own exception classes. Discard
+            # failed sockets too, not just those that reported a timeout.
+            await self._reset_transport()
             raise DeviceError(f"{method} fehlgeschlagen: {err}") from err
         if (
             not isinstance(response, dict) or response.get("method") != method
@@ -92,6 +104,8 @@ class Connection:
         ):
             raise DeviceError(f"Unerwartete Antwort auf {method}.")
         result = response["result"]
+        if write and "mac" in result:
+            self._identity(result)
         if result.get("success") in (False, 0):
             raise DeviceError(f"Die Lampe hat {method} abgelehnt.")
         return result
@@ -120,10 +134,10 @@ class Connection:
             raise DeviceError("Die Lampe hat keine eindeutige MAC-Adresse gemeldet.")
         return state
 
-    async def read(self, *, verify: bool = False) -> State:
-        data = await self._exchange({"method": "getPilot", "params": {}})
+    async def read(self, *, verify: bool = False, timeout: float | None = None) -> State:
+        data = await self._exchange({"method": "getPilot", "params": {}}, timeout=timeout)
         self._identity(data)
-        if verify and "mac" not in data:
+        if (verify or not self._seen_mac) and "mac" not in data:
             self._seen_mac = False
             await self._system()
             if not self._seen_mac:

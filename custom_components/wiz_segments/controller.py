@@ -4,18 +4,57 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Coroutine
-from dataclasses import replace
+from dataclasses import dataclass, replace
 import logging
 import math
 from typing import Any
 
 from .appearance import DEFAULT_APPEARANCE, RGB, Appearance
-from .connection import Connection, DeviceError, State, WriteTimeout
+from .connection import Connection, DeviceError, State, WriteTimeout, WrongDevice
 from .const import CONTROLS, SLOT
-from .frames import check_colors, rainbow
+from .frames import FrameError, check_colors, rainbow
 
 _LOGGER = logging.getLogger(__name__)
 Spawn = Callable[[Coroutine[Any, Any, None]], asyncio.Task[None]]
+
+
+# Only repeated failures need backoff. A retry always starts with a fresh read.
+_RETRY_STEPS = (1.0, 2.0, 4.0, 8.0)
+_REPORT_AFTER = 3
+_CONFIRM_AFTER = 0.25
+
+
+def _retry_delay(failures: int, interval: float) -> float:
+    """A zero result means use the next regular frame deadline, not a busy loop."""
+    if failures < _REPORT_AFTER:
+        return 0.0
+    index = min(failures - _REPORT_AFTER, len(_RETRY_STEPS) - 1)
+    return max(interval, _RETRY_STEPS[index])
+
+
+@dataclass(slots=True)
+class _SceneGuard:
+    """Learn whether this light reports slot 256 or only a zero placeholder."""
+
+    slot_confirmed: bool
+    zero_fallback: bool = False
+
+    def stop_signal(self, state: State, *, recheck: bool) -> str | None:
+        """Classify a status report without writing to the light."""
+        if not state.on:
+            return "external_off"
+        if state.scene == SLOT:
+            self.slot_confirmed = True
+        # Accept a permanent zero only if seen during normal operation before
+        # any reliable slot report. Do not learn a new fallback after an outage.
+        if state.scene == 0 and not self.slot_confirmed:
+            if not recheck:
+                self.zero_fallback = True
+            if self.zero_fallback:
+                return None
+        if state.scene not in (None, SLOT):
+            return "external_scene"
+        return None
 
 
 def normalized(changes: dict[str, float]) -> dict[str, float]:
@@ -55,6 +94,8 @@ class Controller:
         self._solo = False
         self._spawn = spawn
         self._task: asyncio.Task[None] | None = None
+        # A stable retry or stop reason; never publish a per-frame counter.
+        self.loop_reason: str | None = None
         self._commands = asyncio.Lock()
         self._timing_changed = asyncio.Event()
         self._closed = False
@@ -63,6 +104,13 @@ class Controller:
     @property
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
+
+    @property
+    def loop_status(self) -> str:
+        """Keep the run request active while waiting for the light to recover."""
+        if not self.running:
+            return "idle"
+        return "retrying" if self.loop_reason is not None else "running"
 
     @property
     def first_is_on(self) -> bool | None:
@@ -237,7 +285,7 @@ class Controller:
         """Darken only segment 1 without stopping the loop or powering off the string."""
         async with self._commands:
             self._check_open()
-            if self.first_is_on is True:
+            if self.running or self.first_is_on is True:
                 dark = self.appearance.updated({"first_brightness": 0})
                 await self._apply_locked(dark, save=True)
 
@@ -282,18 +330,32 @@ class Controller:
             spacing = int(updates.get("spacing", self.values["spacing"]))
             # Red starts at segment 1 for a full gradient, or at 2 if segment 1 is fixed.
             phase = spacing if appearance.include_first else 0
+            slot_confirmed = False
             try:
                 await self.link.read(verify=True)
                 start = asyncio.get_running_loop().time()
-                await self._paint(self._background(phase, spacing), appearance, activate=True)
-            except DeviceError:
+                try:
+                    await self._paint(self._background(phase, spacing), appearance, activate=True)
+                except WriteTimeout:
+                    # The initial frame may have arrived even though its ACK did not.
+                    # Never repeat the power-on command or infer segment colors.
+                    self._forget_pattern()
+                    state = await self.link.read(verify=True)
+                    self.on = state.on
+                    if not state.on or state.scene != SLOT:
+                        raise
+                    slot_confirmed = True
+                    _LOGGER.info("Initial WiZ ACK lost; the device confirmed power and slot %s", SLOT)
+            except DeviceError as err:
+                self.loop_reason = "wrong_device" if isinstance(err, WrongDevice) else "start_failed"
                 self._lost()
                 self._publish()
                 raise
             self.values.update(updates)
             self._accept(appearance)
             self.available = self.on = True
-            self._task = self._spawn(self._animate(start, phase))
+            self.loop_reason = None
+            self._task = self._spawn(self._animate(start, phase, slot_confirmed=slot_confirmed))
             self._publish()
 
     async def _wait_next(self, previous: float) -> None:
@@ -311,59 +373,130 @@ class Controller:
             except TimeoutError:
                 return
 
-    async def _animate(self, last: float, phase: int) -> None:
-        slot_confirmed = False
-        missed = 0
+    def _frame_failed(self, failures: int, state: State | None, err: Exception) -> float:
+        """Record a single outage transition and choose a delay, never a retry count limit."""
+        if state is None:
+            reason = "read_failed"
+        elif isinstance(err, WriteTimeout):
+            reason = "write_timeout"
+        else:
+            reason = "write_failed"
+        if failures == _REPORT_AFTER:
+            self.loop_reason = reason
+            self._lost()
+            self._publish()
+            _LOGGER.warning("WiZ color loop: %s; retrying automatically (%s)", reason, err)
+        elif failures < _REPORT_AFTER:
+            _LOGGER.debug("WiZ color loop skipped a frame: %s (%s)", reason, err)
+        # Some devices accept frames but occasionally omit acknowledgments.
+        # A fresh read confirming the active slot lets the loop keep its cadence.
+        if state is not None and state.scene == SLOT and isinstance(err, WriteTimeout):
+            return 0.0
+        return _retry_delay(failures, self.values["interval"])
+
+    async def _animate(self, last: float, phase: int, *, slot_confirmed: bool = False) -> None:
+        """Run until explicitly stopped, superseded, or no longer safe to send."""
         loop = asyncio.get_running_loop()
         task = asyncio.current_task()
+        assert task is not None
+        failures = 0
+        backoff = 0.0
+        pending_stop: str | None = None
+        guard = _SceneGuard(slot_confirmed)
+
+        def active() -> bool:
+            # Some library versions suppress cancellation during UDP cleanup.
+            return task is self._task and not self._closed and not task.cancelling()
+
         try:
-            # Let the task reference be assigned even with an eager task factory.
-            await asyncio.sleep(0)
-            while task is self._task and not task.cancelling():
-                await self._wait_next(last)
-                last = loop.time()
-                state = await self.link.read()
-                # Some revisions suppress CancelledError during UDP cleanup.
-                if task is not self._task or task.cancelling():
+            await asyncio.sleep(0)  # Allow eager task factories to assign self._task.
+            while active():
+                if pending_stop is not None:
+                    await asyncio.sleep(_CONFIRM_AFTER)
+                elif backoff:
+                    await asyncio.sleep(backoff)
+                else:
+                    await self._wait_next(last)
+                if not active():
                     return
-                self.on = state.on
-                if not state.on:
-                    self._forget_pattern()
-                    return  # Switched off from the app, a remote, or the official integration.
-                if slot_confirmed and state.scene not in (None, SLOT):
-                    self._forget_pattern()
-                    return  # Do not overwrite a mode selected by an external controller.
-                slot_confirmed |= state.scene == SLOT
-                phase = (phase - int(self.values["speed"])) % 360
-                pattern = self._background(phase, int(self.values["spacing"]))
+
+                last = loop.time()
+                state: State | None = None
                 try:
+                    # A lost routine poll should cost a frame, not several seconds.
+                    # Recovery uses the full read timeout and verifies the identity.
+                    recheck = bool(failures or pending_stop)
+                    budget = min(0.70, max(0.25, self.values["interval"] * 0.8))
+                    state = await self.link.read(verify=recheck, timeout=None if recheck else budget)
+                    if not active():
+                        return
+
+                    reason = guard.stop_signal(state, recheck=recheck)
+                    if reason is not None:
+                        # Stop sending immediately. Confirm with a second read only;
+                        # a single stale UDP response must not kill an entire run.
+                        if pending_stop != reason:
+                            pending_stop = reason
+                            continue
+                        self.on = state.on
+                        self.available = True
+                        self._forget_pattern()
+                        self.loop_reason = reason
+                        _LOGGER.info("WiZ color loop stopped: %s (scene %s)", reason, state.scene)
+                        return
+                    pending_stop = None
+
+                    phase = (phase - int(self.values["speed"])) % 360
+                    pattern = self._background(phase, int(self.values["spacing"]))
+                    had_pattern = self._last_pattern is not None
                     await self._paint(pattern, self.appearance, activate=False)
-                    missed = 0
-                except WriteTimeout:
-                    # Skip a lost frame and continue with the current state and colors.
-                    # Stop if acknowledgments repeatedly fail to arrive.
-                    missed += 1
-                    if missed >= 3:
-                        raise
+                except WrongDevice:
+                    # A new occupant of the address must never receive this loop.
+                    raise
+                except (DeviceError, OSError) as err:
+                    if not active():
+                        return
+                    pending_stop = None
+                    failures += 1
+                    backoff = self._frame_failed(failures, state, err)
+                    continue
+
+                if not active():
+                    return
+                if self.loop_reason is not None:
+                    _LOGGER.info("WiZ color loop recovered after %s failed frames", failures)
+                failures = 0
+                backoff = 0.0
+                self.available = self.on = True
+                self.loop_reason = None
+                if not had_pattern:
+                    self._publish()  # Recovery or first confirmed frame after a lost start ACK.
                 if loop.time() - last >= self.values["interval"]:
-                    last = loop.time()  # Avoid bursts of catch-up frames after network delays.
+                    last = loop.time()  # Never send bursts of catch-up frames.
         except asyncio.CancelledError:
             raise
-        except DeviceError as err:
+        except WrongDevice as err:
             self._lost()
-            _LOGGER.warning("WiZ-Verlauf angehalten: %s", err)
+            self.loop_reason = "wrong_device"
+            _LOGGER.error("WiZ color loop stopped: %s", err)
+        except FrameError as err:
+            self._forget_pattern()
+            self.loop_reason = "invalid_frame"
+            _LOGGER.error("WiZ color loop stopped: invalid frame (%s)", err)
         except Exception:
             self._forget_pattern()
-            _LOGGER.exception("Unerwarteter Fehler: WiZ-Verlauf angehalten")
+            self.loop_reason = "unexpected_error"
+            _LOGGER.exception("Unexpected error: WiZ color loop stopped")
         finally:
-            if self._task is asyncio.current_task():
+            if self._task is task:
                 self._task = None
                 self._publish()
 
-    async def _cancel(self) -> None:
+    async def _cancel(self, reason: str = "paused") -> None:
         """Call only while holding _commands. Wait for the UDP retry task as well."""
         task, self._task = self._task, None
         if task is not None:
+            self.loop_reason = reason
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
@@ -392,7 +525,7 @@ class Controller:
     async def _replace_locked(
         self, pattern: tuple[RGB, ...] | None, appearance: Appearance,
     ) -> None:
-        await self._cancel()
+        await self._cancel("turned_off" if pattern is None else "static")
         try:
             await self.link.read(verify=True)
             if pattern is None:
@@ -415,7 +548,7 @@ class Controller:
             if self._closed:
                 return
             self._closed = True
-            await self._cancel()
+            await self._cancel("closed")
             self._forget_pattern()
             self._listeners.clear()
             await self.link.close()

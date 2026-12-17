@@ -73,7 +73,15 @@ data:
 | `spacing` | 15 | Hue difference in degrees between adjacent segments. |
 | `interval` | 0.5 | Seconds between frame starts. A shorter interval sends more packets. |
 
-Use `wiz_segments.stop_gradient` to pause without turning the string off. Use `light.turn_off` on the **main light** to stop the animation and turn off the entire string. A Home Assistant restart does not restart the animation.
+## Continuous playback
+
+Start the loop once. **There is no duration or cycle limit.** Home Assistant keeps the same animation worker running through temporary network errors. A missing status reply skips a frame rather than stopping the effect. Repeated errors trigger automatic retries with a delay of up to eight seconds between attempts. A disconnected light can hold its last frame until communication returns.
+
+- Before sending again, the integration checks the light's identity, power, and reported scene. It sends a fresh frame, never another power-on command. If the string still reports slot 256 but some write acknowledgments are lost, the loop keeps advancing without replaying stale frames.
+- An off or conflicting scene report immediately suspends writes. A second read checks the report before the loop ends. The integration will not fight a confirmed external change or write to a different device at the same address. A device that never reports a usable scene cannot reliably signal external scene changes.
+- Use `wiz_segments.stop_gradient` to pause without turning off the string. Use `light.turn_off` on the **main light** to stop and power off. A static pattern replaces the loop. All three cancel pending retries. Home Assistant must be running; after a restart or integration reload, start the effect again.
+
+For diagnostics, open **Developer tools > States** and select the main light. `colorloop_status` shows `running`, `retrying` (after three consecutive failed frames), or `idle`. `colorloop_reason` identifies the retry or the last stop, for example `read_failed`, `write_timeout`, `external_off`, or `external_scene`. The main light remains controllable during recovery so you can cancel the loop. Its displayed power state is then the last known state, not a live measurement.
 
 ## Dashboard
 

@@ -1,4 +1,4 @@
-# WiZ Fairy Lights – 8-Segment Shifting Color Loop · Version 1.2.1
+# WiZ Fairy Lights – 8-Segment Shifting Color Loop · Version 1.2.2
 
 > **Beispielwerte:** `abc123` und `ABC123` sind fiktive Kennungen. Ersetze alle Entitäts-IDs durch die deiner eigenen Installation. Zur [Installation per Repository-Link](README.md).
 
@@ -14,9 +14,9 @@ Wähle bei den normalen Lichtaktionen die jeweilige **Entität**, nicht pauschal
 
 **Ausschließlich Slot 256.** Die Einrichtung und ein HA-Neustart lesen nur den Zustand. Start, Standbild und bewusstes Einschalten von Segment 1 aus dem ausgeschalteten Zustand schreiben ein vollständiges Bild in diesen Slot. Eine frühere Belegung kann dabei verloren gehen. Die Einzelfarben lassen sich nicht verlässlich auslesen. Die offizielle Integration und ihre Bibliothek bleiben unverändert.
 
-## Update auf 1.2.1
+## Update auf 1.2.2
 
-Wenn du bereits 1.2.0 nutzt, musst du weder die Integration neu einrichten noch dein Dashboard anpassen. Die Lichtsteuerung ist unverändert.
+Wenn du bereits 1.2.0 oder 1.2.1 nutzt, bleiben die gespeicherten Einstellungen und die Dashboard-Karte erhalten. Der Colorloop versucht jetzt bei Kommunikationsfehlern selbstständig weiterzulaufen. Nach dem Update einmal **Start** drücken. Eine zusätzliche Automation ist nicht nötig.
 
 1. Sichere die HA-Konfiguration. Halte den Verlauf an. Beende konkurrierende Sender, falls vorhanden. **Den bestehenden Integrationseintrag nicht löschen.**
 2. Entpacke die ZIP-Datei und kopiere den kompletten Ordner `custom_components/wiz_segments` über `/config/custom_components/wiz_segments/`. Überschreibe die bisherigen Dateien, einschließlich `translations`. Behalte eventuelle eigene Profilordner in `_vendor`.
@@ -186,6 +186,26 @@ Die drei Regler für die Bewegung bleiben erhalten:
 | Farbabstand | `spacing` | 15 | 1 bis 120 Grad zwischen benachbarten farbigen Segmenten. |
 | Bildintervall | `interval` | 0,5 s | 0,25 bis 5 s in 0,05-s-Schritten. Kleiner bedeutet häufigere Pakete. In YAML Dezimalpunkt verwenden. |
 
+### Dauerbetrieb und Wiederanlauf
+
+Einmal **Start** drücken. Der Verlauf hat weder eine Zeitgrenze noch eine feste Anzahl von Umläufen. Bei fehlerfreier Verbindung bleibt der eingestellte Bildtakt erhalten. Die Position im Farbverlauf bleibt auch bei vorübergehenden Fehlern im selben Hintergrundprozess erhalten.
+
+- **Statusabfrage fehlgeschlagen:** Ohne gültigen Schaltzustand wird kein Farbbild gesendet. Nach einem Ausfall prüft die Integration die Geräteidentität, den Schaltzustand und die gemeldete Szene erneut. Nach wiederholten Fehlern wartet sie zwischen den Versuchen bis zu acht Sekunden zuzüglich der Antwortzeit. Bei langsamer eingestelltem Bildtakt wird nicht schneller gesendet.
+- **Sendebestätigung fehlt:** Keine Wiederholung des Einschaltbefehls. Meldet die Leuchte weiterhin eingeschaltet und Slot 256, folgen neue Farben statt einer Wiederholung des letzten Bildes. Während einer echten WLAN-Unterbrechung kann das letzte Bild sichtbar stehen bleiben. Nach Rückkehr der Verbindung läuft der Effekt weiter, sofern keine Stoppbedingung vorliegt.
+- **Aus oder andere Szene gemeldet:** Ab der ersten Meldung gehen keine weiteren Farbbefehle heraus. Eine zusätzliche Abfrage nach etwa einer Viertelsekunde prüft, ob der Zustand bestehen bleibt. Bestätigt er sich, beendet die Integration die Bewegung. Bei abweichender MAC-Adresse wird sofort gestoppt.
+- **Bewusster Stopp:** Anhalten, Ausschalten am Hauptlicht, ein Standbild und das Entladen der Integration brechen auch eine laufende Wiederverbindung ab. Ein Ausschaltbefehl an eine nicht erreichbare Lampe kann scheitern, die Animation wird trotzdem beendet. Home Assistant berechnet die Bilder. Nach einem Neustart von HA oder Neuladen der Integration muss der Verlauf erneut gestartet werden.
+
+Unter **Entwicklerwerkzeuge → Zustände** das **Hauptlicht** dieser Integration auswählen. Zwei Attribute zeigen, ob der Verlauf aktiv ist und warum er ggf. wartet oder angehalten wurde:
+
+| `colorloop_status` | `colorloop_reason` | Bedeutung |
+|---|---|---|
+| `running` | leer | Der Verlauf ist aktiv. Einzelne verlorene Antworten beenden ihn nicht. |
+| `retrying` | `read_failed`, `write_timeout` oder `write_failed` | Nach drei fehlgeschlagenen Bildern in Folge: Statusabfrage fehlgeschlagen, Schreibbestätigung ausgeblieben oder Schreibfehler. HA versucht es weiter. Das Hauptlicht bleibt zum Anhalten bedienbar; sein Schaltzustand beruht bis zur Erholung auf dem letzten bekannten Wert. |
+| `idle` | `paused`, `turned_off` oder `static` | Die letzte Schleife wurde angehalten, ein Ausschalten wurde angefordert oder es wurde ein Standbild gewählt. |
+| `idle` | `external_off` oder `external_scene` | Die Leuchte hat ein externes Ausschalten oder eine andere Szene bestätigt. Prüfe ggf. Automationen, andere Apps und Fernbedienungen. |
+| `idle` | `wrong_device`, `invalid_frame`, `start_failed` oder `unexpected_error` | Die Geräteprüfung, das Paketformat oder der Start ist fehlgeschlagen, oder es gab einen unerwarteten Fehler. Prüfe die HA-Protokolle. |
+| `idle` | leer | Seit dem Laden wurde noch kein Verlauf gestartet. |
+
 ### Statische Farben
 
 Die Liste `colors` richtet sich nach dem Modus. Jeder Eintrag enthält drei ganze Zahlen von 0 bis 255. Identische Nachbarn bleiben getrennt. Ungültige Listen stoppen keinen laufenden Verlauf.
@@ -214,7 +234,7 @@ data:
 
 - Die Integration kommuniziert lokal über UDP-Port 38899 ohne zusätzlichen Push-Listener und ohne WiZ-Cloud. `getSystemConfig` und `getPilot` liefern Geräteinformationen und Schaltzustand. Die manuelle Segmentzahl (2 bis 12) hat immer Vorrang. Ein fehlendes `swHead` ändert sie nicht.
 - Die private Bibliothek erzeugt die Nachricht mit `SegmentStep(rgb=..., width=1, brightness=...)` und `PilotBuilder(segments=...).set_pilot_message(state=True)`. Der Adapter setzt `sceneId` auf **256**, ergänzt die MAC-Adresse und trägt im Weiß- oder Mischmodus die beiden Weißwerte in den ersten Schritt ein. In der Grundeinstellung ist das `[0, 0, 0, 0, 255, 10, 0, 100, 0, 0, 0, 0, 1]`. Jeder Vektor hat 13 Werte, die Helligkeit steht an Index 7. `modifier` ist 100, `support` ist 17. Unmittelbar vor `await light.send(...)` prüft der Adapter Slot, Vektoren und Sollhelligkeiten erneut. Nur das Ausschalten der ganzen Kette ist ein separater Befehl ohne Szenenwechsel.
-- Der Host berechnet die Folgefarben. Nur ein bewusster Start, ein statischer Farbaufruf oder der Einzelstart aus AUS setzen `state: true`. Vor Folgeframes liest HA den Schaltzustand. Die Bilder enthalten keinen erneuten Einschaltbefehl. Bei einer Aus-Meldung endet die Animation. Nach einer bestätigten Rückmeldung von Slot 256 beendet auch ein gemeldeter Szenenwechsel den Verlauf. Im Leerlauf fragt das Hauptlicht regulär alle 15 Sekunden ab. Die neue Lichtentität öffnet keine eigene Verbindung.
+- Der Host berechnet die Folgefarben. Nur ein bewusster Start, ein statischer Farbaufruf oder der Einzelstart aus AUS setzen `state: true`. Vor Folgeframes liest HA den Schaltzustand. Die Bilder enthalten keinen erneuten Einschaltbefehl. Bei einer bestätigten Aus-Meldung oder einer bestätigten fremden Szene endet die Animation. Ein fehlender Szenenwert und eine von Anfang an durchgängig gemeldete Null sind keine verlässliche Erkennung einer anderen Szene. Nach einer bestätigten Rückmeldung von Slot 256 gilt auch eine bestätigte Null als Szenenwechsel. Im Leerlauf fragt das Hauptlicht regulär alle 15 Sekunden ab. Die neue Lichtentität öffnet keine eigene Verbindung.
 - Die Attribute `effective_first_pct` und `effective_rest_pct` am Hauptlicht sind berechnete Werte, keine Messungen. `segment_1_solo` kennzeichnet den Einzelbetrieb. Bei mitlaufendem Segment 1 zeigt HA eine lokale Farbstichprobe statt laufender Farbmeldungen pro Bild. Einstellungen werden nur bei Änderungen gespeichert. Das Grundbild bleibt im Arbeitsspeicher. Ein in der Lampe gespeicherter Colorloop wird nicht vorausgesetzt.
 - WiZ-App und offizielle Integration steuern dieselbe Hardware. Halte den Verlauf vor anderen Farbbefehlen an. Eine Änderung im selben Slot oder ohne verwertbare Szenenrückmeldung ist nicht sicher erkennbar.
 
@@ -242,16 +262,16 @@ Das Werkzeug ist kein universeller Paketmanager. Es erwartet die Modulstruktur d
 
 | Symptom | Nächster Schritt |
 |---|---|
-| Integration fehlt oder es gibt nur ein Licht | Prüfe den Pfad bis `wiz_segments/manifest.json` und die Version 1.2.1. HA vollständig neu starten und die Seite neu laden. Kein verschachtelter ZIP-Ordner. |
+| Integration fehlt oder es gibt nur ein Licht | Prüfe den Pfad bis `wiz_segments/manifest.json` und die Version 1.2.2. HA vollständig neu starten und die Seite neu laden. Kein verschachtelter ZIP-Ordner. |
 | Einrichtung scheitert | Prüfe IP, lokale Kommunikation in WiZ und Erreichbarkeit vom HA-System. |
 | Kein Farbkreis | Prüfe, ob du das **Licht Segment 1** gewählt hast, nicht das Hauptlicht oder die Modusauswahl. Schalte es ein und öffne den Lichtdialog. |
 | Kachel zeigt *Unbekannt* | Ist die Kette an, aber kein eigenes Grundbild bekannt? Einmal **Start** wählen oder ein eigenes Standbild setzen. |
 | Karte meldet eine unbekannte Entität | Vergleiche alle Beispiel-IDs mit den tatsächlichen IDs auf der Geräteseite, auch bei den Zielen der Schaltflächen. |
 | Weiß wirkt umgekehrt | Ändere unter **Konfigurieren** die Zuordnung der beiden Kanäle, nicht die Kalibrierung. Stelle die Temperatur erneut ein. |
 | Die Farbe ändert sich nicht | Prüfe Gruppenregler, Gesamtdimmer und `effective_first_pct`. Sehr niedrige Werte können auf 0 % gerundet werden. Prüfe bei Schwarz, ob alle aktiven Farbanteile null sind. |
-| Nur das erste Bild erscheint | Prüfe unter **Einstellungen → System → Protokolle** die Einträge zu `wiz_segments`. Die Lampe muss `setPilot` bestätigen und `getPilot` gültig beantworten. Die Folgeframes ohne `state` sind auf echter Hardware noch zu bestätigen. Diese Fassung nutzt unsignierte lokale Anfragen. Eine Signaturpflicht kann das Schreiben verhindern. |
+| Nur das erste Bild erscheint | Prüfe `colorloop_status`, `colorloop_reason` und unter **Einstellungen → System → Protokolle** die Einträge zu `wiz_segments`. Bei fehlender Bestätigung des ersten Bilds startet die Schleife nur, wenn dieselbe Leuchte danach **an** und **Slot 256** meldet. Die Folgeframes ohne `state` sind auf echter Hardware noch zu bestätigen. |
 | Farben springen | Beende konkurrierende Skripte oder Automationen und prüfe die Segmentzahl. |
-| Licht nicht verfügbar | Nach Lesefehlern oder drei ausbleibenden Schreibbestätigungen in Folge endet der Verlauf. Bei wiederhergestellter Verbindung startet er nicht selbsttätig. |
+| Licht nicht verfügbar oder Bewegung stockt | Bei `retrying` sind die Wiederholungen aktiv. Prüfe WLAN, IP-Adresse, lokale WiZ-Kommunikation und ob die Firmware die Befehle akzeptiert. Außerhalb eines laufenden Verlaufs erfolgt kein selbstständiger Start. |
 | Profil nicht ladbar | Kopiere den Profilordner unverändert neu. Prüfe die ausgewählte Commit-ID oder wähle das mitgelieferte Profil. |
 
 **Deinstallation:** Verlauf anhalten, unter Geräte & Dienste den Eintrag von **WiZ Fairy Lights – 8-Segment Shifting Color Loop** entfernen, nur `custom_components/wiz_segments` löschen und HA neu starten. Die offizielle WiZ-Integration bleibt bestehen. Dies stellt eine frühere Belegung des Slots nicht wieder her.
@@ -262,7 +282,7 @@ Das Werkzeug ist kein universeller Paketmanager. Es erwartet die Modulstruktur d
 - Enthalten sind die 14 benötigten Python-Laufzeitmodule, die ursprüngliche MIT-Lizenz und `profile.json` mit Git-Blob-IDs der Originale und SHA-256-Werten der eingebetteten Dateien. Nicht enthalten ist das separate Kommandozeilenprogramm `cli.py`. Die private Kopie nutzt relative Paketimporte und die Slot-Konstante 256 mit angepasstem Kommentar. Die globale Installation von `pywizlight` wird weder ersetzt noch umgebogen. Siehe auch das [Manifest der offiziellen WiZ-Integration](https://raw.githubusercontent.com/home-assistant/core/dev/homeassistant/components/wiz/manifest.json).
 - Die HA-Anbindung orientiert sich an den APIs für [Entitätsaktionen](https://contributors.home-assistant.io/blog/2025/09/25/entity-services-api-changes/) und [Optionsdialoge](https://contributors.home-assistant.io/core/integrations/options-flow/).
 - Für das Dashboard: [HA-Kachel](https://www.home-assistant.io/dashboards/tile/) und [Kartenfunktionen](https://www.home-assistant.io/dashboards/features/).
-- Offline geprüft: Ein voller Umlauf wurde mit dem ursprünglichen Referenzverlauf verglichen. Alle 36 Bilder mit je acht Segmentvektoren stimmen in der Grundeinstellung überein. Geprüft sind außerdem die vier Modi, beide Kanalreihenfolgen, Farbtemperatur, RGBWW, Helligkeit, getrenntes Schalten, Livewechsel, Standbilder und das Speichern der Optionen. Die 75 Offline-Tests nutzen unter anderem die private PR-Bibliothek bis zur Serialisierung. UDP-Transport, Lampenantworten und HA-Schnittstellen werden nachgebildet. Ein Test mit einer echten Lampe, einem laufenden HA-Core und der Dashboard-Ansicht im Browser steht noch aus. Der Live-Download des Zusatzwerkzeugs wurde nicht getestet.
+- Offline geprüft: Ein voller Umlauf wurde mit dem ursprünglichen Referenzverlauf verglichen. Alle 36 Bilder mit je acht Segmentvektoren stimmen in der Grundeinstellung überein. Geprüft sind außerdem die vier Modi, beide Kanalreihenfolgen, Farbtemperatur, RGBWW, Helligkeit, getrenntes Schalten, Livewechsel, Standbilder und das Speichern der Optionen. Die Offline-Tests zu Dauerbetrieb, Verbindungsabbrüchen und manuellen Stopps nutzen unter anderem die private PR-Bibliothek bis zur Serialisierung. UDP-Transport, Lampenantworten und HA-Schnittstellen werden nachgebildet. Ein Test mit einer echten Lampe, einem laufenden HA-Core und der Dashboard-Ansicht im Browser steht noch aus. Der Live-Download des Zusatzwerkzeugs wurde nicht getestet.
 
 Die netzwerkfreien Tests lassen sich ab Python 3.11 **im entpackten Projektordner auf einem PC** wiederholen. Dabei wird keine echte Lampe angesprochen:
 

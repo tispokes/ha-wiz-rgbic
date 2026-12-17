@@ -203,26 +203,44 @@ class WireTests(LocalTest):
         self.assertTrue(ctrl.available)
         self.assertFalse(ctrl.running)
 
-    async def test_read_timeout_stops_without_restart(self):
+    async def test_read_timeout_skips_a_frame_and_resumes_without_restart(self):
         ctrl = await self.make_controller()
         await ctrl.start(interval=.25)
+        worker = ctrl._task
+        original = self.lamp.transports[-1]
         self.lamp.drop.add('getPilot')
-        with patch.object(connection, 'READ_TIMEOUT', .04), self.assertLogs('wiz_unit.controller', 'WARNING'):
-            await wait_for(lambda: not ctrl.running)
-        self.assertFalse(ctrl.available)
-        self.lamp.drop.clear()
-        await ctrl.refresh()
+        with patch.object(connection, 'READ_TIMEOUT', .04):
+            await wait_for(lambda: original.closed)
+            self.assertTrue(ctrl.running)
+            self.assertEqual(len(self.lamp.writes), 1)
+            self.lamp.drop.clear()
+            await self.next_frame()
+        self.assertIs(worker, ctrl._task)
         self.assertTrue(ctrl.available)
-        self.assertEqual(len(self.lamp.writes), 1)
+        self.assertEqual([v.get('state') for v in self.lamp.writes], [True, None])
+        self.assertEqual(tuple(self.lamp.writes[1]['elm']['steps'][1][1:4]), rainbow(-10, 8, 15)[0])
+        self.assertIsNot(original, self.lamp.transports[-1])
 
-    async def test_lost_confirmation_does_not_resend_activation(self):
+    async def test_lost_confirmations_do_not_resend_activation_or_end_loop(self):
         ctrl = await self.make_controller()
         await ctrl.start(interval=.25)
+        worker = ctrl._task
         self.lamp.drop.add('setPilot')
-        with patch.object(connection, 'WRITE_TIMEOUT', .02), self.assertLogs('wiz_unit.controller', 'WARNING'):
-            await wait_for(lambda: not ctrl.running, 2.2)
-        self.assertEqual([x.get('state') for x in self.lamp.writes], [True, None, None, None])
-        self.assertFalse(ctrl.available)
+        with patch.object(connection, 'WRITE_TIMEOUT', .02), self.assertLogs(
+                'wiz_unit.controller', 'WARNING') as log:
+            await wait_for(lambda: len(self.lamp.writes) >= 6, 2.5)
+            self.assertEqual(ctrl.loop_status, 'retrying')
+            self.assertEqual(ctrl.loop_reason, 'write_timeout')
+            self.lamp.drop.clear()
+            await wait_for(lambda: ctrl.loop_status == 'running')
+        self.assertEqual(len(log.output), 1)
+        self.assertIs(worker, ctrl._task)
+        self.assertTrue(ctrl.available)
+        self.assertIsNone(ctrl.loop_reason)
+        for i, msg in enumerate(self.lamp.writes):
+            self.assertEqual(msg.get('state'), True if i == 0 else None)
+            self.assertEqual(msg['sceneId'], 256)
+            self.assertEqual(tuple(msg['elm']['steps'][1][1:4]), rainbow(-10*i,8,15)[0])
 
     async def test_unload_in_flight_cancels_retry_task(self):
         ctrl = await self.make_controller()
@@ -244,7 +262,7 @@ class WireTests(LocalTest):
         await ctrl.start(interval=.25)
         inside = asyncio.Event()
 
-        async def stubborn_read():
+        async def stubborn_read(*, verify=False, timeout=None):
             inside.set()
             try:
                 await asyncio.Event().wait()

@@ -68,7 +68,12 @@ class SegmentsLight(LightEntity):
 
     @property
     def available(self) -> bool:
-        return self._controller.available
+        # The local worker must remain stoppable even if the device is offline.
+        return self._controller.available or self._controller.running
+
+    @property
+    def assumed_state(self) -> bool:
+        return self._controller.loop_status == "retrying"
 
     @property
     def is_on(self) -> bool:
@@ -87,6 +92,8 @@ class SegmentsLight(LightEntity):
             **self._source_attributes,
             **appearance.as_dict(),
             "segment_1_solo": self._controller.solo,
+            "colorloop_status": self._controller.loop_status,
+            "colorloop_reason": self._controller.loop_reason,
             "effective_first_pct": first,
             "effective_rest_pct": rest,
         }
