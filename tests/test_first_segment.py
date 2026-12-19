@@ -128,7 +128,7 @@ class FirstWireTests(LocalTest):
         self.assertEqual(len(self.lamp.messages),before)
         await ctrl.turn_off_first()
         self.assertFalse(ctrl.first_is_on)
-        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][7],0)
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'], [[0] * 12 + [1]] * 8)
         self.assertTrue(self.lamp.state)
         nr = len(self.lamp.writes)
         await ctrl.turn_off_first()

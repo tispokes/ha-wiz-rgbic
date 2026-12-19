@@ -127,7 +127,8 @@ The color temperature slider mixes only the white channels. Its 2,200 to 6,500 K
 
 ### Power and brightness
 
-- Turning off **Segment 1** sets its brightness to zero. Turning it back on restores its previous nonzero brightness without stopping the loop.
+- Turning off **Segment 1** sends black at 0% brightness without stopping the loop. Turning it back on restores its previous nonzero brightness.
+- At an effective brightness of 0%, the integration sends zero on all RGB and white channels for that group. The settings shown on the main light (such as `first_rgb` and `white_1`) are saved values, not measurements from the LEDs.
 - Turning on **Segment 1** while the whole string is off lights just the first segment. The rest stay dark until you start a loop or set a static pattern.
 - If the string is already on but segment 1 shows **Unknown**, start the loop or set a static pattern once. The integration will not guess the other segments' colors.
 - The master dimmer scales both groups. For example, 60% on segment 1 and 50% on the master give 30% output without changing the stored 60% setting.

@@ -11,6 +11,8 @@ from .const import MAX_COUNT, MIN_COUNT, SLOT
 if TYPE_CHECKING:
     from .profiles import Library
 
+_BLACK: RGB = (0, 0, 0)
+
 
 class FrameError(ValueError):
     """A library profile produced an unexpected packet that must not be sent."""
@@ -62,6 +64,12 @@ def make_frame(
     if fixed is not None:
         rgb = (fixed, *rgb)
     first, rest = appearance.levels
+    # A zero output level must carry no residual color. Mask the wire copy only:
+    # the controller still needs the original pattern and settings on restore.
+    if first == 0:
+        rgb = (_BLACK, *rgb[1:])
+    if rest == 0:
+        rgb = (rgb[0],) + (_BLACK,) * (count - 1)
     steps = [lib.SegmentStep(rgb=color, width=1, brightness=rest if index else first)
              for index, color in enumerate(rgb)]
     message = lib.PilotBuilder(segments=steps).set_pilot_message(state=True)
@@ -70,7 +78,7 @@ def make_frame(
         params["sceneId"] = SLOT
         params["mac"] = mac
         # The RGB API leaves out only the two white channels.
-        if appearance.first_mode in ("white", "rgbww"):
+        if first > 0 and appearance.first_mode in ("white", "rgbww"):
             step = params["elm"]["steps"][0]
             step[4], step[5] = appearance.whites
         if not activate:
@@ -110,13 +118,15 @@ def validate_write(
         raise FrameError("Ungültiges elm-Format oder falsche Anzahl Schritte.")
     first, rest = appearance.levels
     for index, row in enumerate(elm["steps"]):
-        white = appearance.whites if index == 0 else (0, 0)
         level = first if index == 0 else rest
+        white = appearance.whites if index == 0 and level > 0 else (0, 0)
+        expected_rgb = appearance.fixed_rgb if index == 0 else None
+        if level == 0:
+            expected_rgb = _BLACK
         if (
             not isinstance(row, list) or len(row) != 13
             or any(type(v) is not int or not 0 <= v <= 255 for v in row)
             or row[0] != 0 or row[4:] != [*white, 0, level, 0, 0, 0, 0, 1]
-            or (index == 0 and appearance.fixed_rgb is not None
-                and tuple(row[1:4]) != appearance.fixed_rgb)
+            or (expected_rgb is not None and tuple(row[1:4]) != expected_rgb)
         ):
             raise FrameError(f"Ungültiger 13-Werte-Vektor für Segment {index + 1}.")

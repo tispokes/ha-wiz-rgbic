@@ -354,7 +354,8 @@ class HAContract(LocalTest):
         await self.flush_updates()
         self.assertEqual(mode._attr_current_option,'rgb')
         self.assertEqual(first._attr_native_value,0)
-        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][1:8],[4,5,6,0,0,0,0])
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0], [0] * 12 + [1])
+        self.assertEqual(self.entry.options['appearance']['first_rgb'], [4, 5, 6])
         self.assertEqual(len(self.lamp.writes),4)
         with self.assertRaises(ValidationError):
             await rest.async_set_native_value(101)
@@ -538,6 +539,40 @@ class HAContract(LocalTest):
         bad = await opt.async_step_init(dict(data,white_order='wrong'))
         self.assertEqual(bad['errors'],{'base':'invalid_appearance'})
 
+    async def test_off_white_with_saved_red_during_loop_and_restore(self):
+        stored = dict(first_mode='white', first_rgb=[255, 0, 0], white_1=255, white_2=0,
+                      first_brightness=0, rest_brightness=31, master_brightness=50,
+                      white_order='warm_cold', last_first_brightness=35, requested_kelvin=2200)
+        self.entry.options['appearance'] = dict(stored)
+        await self.ready()
+        await self.main.async_start_gradient(speed=10, spacing=15, interval=.25)
+        worker = self.ctrl._task
+        attrs = self.main.extra_state_attributes
+        self.assertEqual((attrs['effective_first_pct'], attrs['effective_rest_pct']), (0, 16))
+        self.assertEqual(self.main.brightness, 128)
+        self.assertFalse(self.segment.is_on)
+        self.assertIsNone(self.segment.color_mode)
+        await self.next_frame()
+        await self.segment.async_turn_on()
+        await self.next_frame()
+        self.assertTrue(self.segment.is_on)
+        self.assertEqual(self.segment.color_temp_kelvin, 2200)
+        self.assertEqual(self.ctrl.appearance.first_brightness, 35)
+        await self.segment.async_turn_off()
+        await self.next_frame()
+        await self.flush_updates()
+        self.assertFalse(self.segment.is_on)
+        self.assertIs(self.ctrl._task, worker)
+        self.assertEqual(self.main.effect, 'colorloop')
+        self.assertEqual(self.entry.options['appearance'], stored)
+        dark = [0] * 12 + [1]
+        warm = [0, 0, 0, 0, 255, 0, 0, 18, 0, 0, 0, 0, 1]
+        rows = [p['elm']['steps'] for p in self.lamp.writes]
+        self.assertEqual([s[0] for s in rows], [dark, dark, warm, dark])
+        self.assertEqual([p.get('state') for p in self.lamp.writes], [True, None, None, None])
+        for steps in rows:
+            self.assertEqual([v[7] for v in steps[1:]], [16] * 7)
+
     async def test_live_switch_gradient_segment_off_on_and_no_recorder_flood(self):
         await self.ready()
         first, main = self.segment, self.main
@@ -564,7 +599,7 @@ class HAContract(LocalTest):
         self.assertFalse(first.is_on)
         self.assertTrue(main.is_on)
         self.assertEqual(self.numbers['first_brightness']._attr_native_value,0)
-        self.assertEqual((await step())[7],0)
+        self.assertEqual(await step(), [0] * 12 + [1])
         await first.async_turn_on()
         self.assertEqual(first.brightness,153)
         self.assertEqual((await step())[7],60)
@@ -582,7 +617,7 @@ class HAContract(LocalTest):
         self.assertEqual(snapshot,(first.writes,main.writes,len(self.changes)))
         self.assertEqual(self.reloads,[])
         await first.async_turn_on(brightness=0)
-        self.assertEqual((await step())[7],0)
+        self.assertEqual(await step(), [0] * 12 + [1])
         self.assertTrue(self.lamp.state)
         self.assertEqual(main.effect,'colorloop')
         from wiz_unit.frames import rainbow

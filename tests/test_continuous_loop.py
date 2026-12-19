@@ -59,12 +59,13 @@ class ContinuousWireTests(LocalTest):
         self.assertEqual(events[-1], 'running')
         msg = self.lamp.writes[2]
         self.assertNotIn('state', msg)
-        self.assertEqual(msg['elm']['steps'][0][1:8], [14, 15, 16, 0, 0, 0, 0])
+        self.assertEqual(msg['elm']['steps'][0], [0] * 12 + [1])
+        self.assertEqual(ctrl.appearance.first_rgb, (14, 15, 16))
         self.assertEqual([tuple(v[1:4]) for v in msg['elm']['steps'][1:]], rainbow(-20, 8, 15))
         self.assertEqual([v[7] for v in msg['elm']['steps'][1:]], [50]*7)
         await ctrl.turn_on_first()
         await self.next_frame()
-        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][7], 30)
+        self.assertEqual(self.lamp.writes[-1]['elm']['steps'][0][1:8], [14, 15, 16, 0, 0, 0, 30])
         self.assertEqual(len([m for m in self.lamp.writes if 'state' in m]), 1)
 
     async def test_lost_start_ack_requires_on_and_slot_and_never_resends_power(self):

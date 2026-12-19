@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.3
+
+- Send black with both white channels cleared whenever a segment's effective brightness is zero. Previously the payload could still contain color or white values at 0%.
+- Validate the cleared channels before sending. Keep the saved color, last nonzero brightness, and the pattern behind the hidden segment for the next time it is shown.
+
 ## 1.2.2
 
 - Keep the color loop running through dropped status replies, lost write acknowledgments, and temporary UDP failures. Reconnect automatically without a second animation worker or a repeated power-on command.
